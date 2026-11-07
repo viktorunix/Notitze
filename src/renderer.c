@@ -259,7 +259,7 @@ void GUILayerPanel(Document *doc, Stroke currentStroke){
         Rectangle thumbRec = {pX + 60, lY + 6, 80, 113};
         DrawRectangleRec(thumbRec, RAYWHITE);
 
-        if(doc->useBakedRendering && layer->tiles != NULL) {
+        if(layer->tiles != NULL) {
             BeginScissorMode(thumbRec.x, thumbRec.y, thumbRec.width, thumbRec.height);
             BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
 
@@ -289,17 +289,17 @@ void GUILayerPanel(Document *doc, Stroke currentStroke){
             EndScissorMode();
         }
 
-        if(!doc->useBakedRendering || (doc->isDrawing && doc->activePage >= 0 && l == aPage->activeLayer)){
+        if(doc->isDrawing && doc->activePage >= 0 && l == aPage->activeLayer){
             BeginScissorMode(thumbRec.x, thumbRec.y, thumbRec.width, thumbRec.height);
             Camera2D thumbCam = {0};
             thumbCam.target = (Vector2){0,0};
             thumbCam.offset = (Vector2){thumbRec.x, thumbRec.y};
             thumbCam.zoom = thumbRec.width / doc->pageWidth;
             BeginMode2D(thumbCam);
-            if(!doc->useBakedRendering){
-                for(int i = 0 ; i < layer->strokeCount; i++)
-                    RenderStroke(*doc, &layer->strokes[i], 0);
-            }
+    
+            for(int i = 0 ; i < layer->strokeCount; i++)
+                RenderStroke(*doc, &layer->strokes[i], 0);
+            
             if(doc->isDrawing && doc->activePage >= 0 && l == aPage->activeLayer)
                 RenderStroke(*doc, &currentStroke, 0);
             EndMode2D();
@@ -398,7 +398,7 @@ void GUIPage(Document *doc, Stroke *currentStroke, int p, int pageYOffset, Camer
         Layer *layer = &page->layers[l];
         if(!layer->isVisible) continue;
         
-        if(doc->useBakedRendering && layer->tiles != NULL && camera.zoom >=0.6f) {
+        if(layer->tiles != NULL) {
             BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
 
             float logicalTileSize = TILE_SIZE / doc->renderScale;
@@ -414,13 +414,7 @@ void GUIPage(Document *doc, Stroke *currentStroke, int p, int pageYOffset, Camer
                 }
             }
             EndBlendMode();
-        } else {
-            BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
-            for(int i = 0; i < layer->strokeCount; i++){
-                RenderStroke(*doc, &layer->strokes[i], pageYOffset);
-            }
-            EndBlendMode();
-        }
+        } 
 
         if(doc->isDrawing && p == doc->activePage && l == page->activeLayer){
             BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
@@ -560,7 +554,7 @@ void ExportPageToPNG(Document *doc, int pageIndex, const char *filepath){
         Layer *layer = &page->layers[l];
         if(!layer->isVisible) continue;
 
-        if(doc->useBakedRendering && layer->tiles != NULL){
+        if(layer->tiles != NULL){
             BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
             float logicalTileSize = TILE_SIZE / doc->renderScale;
 
@@ -575,11 +569,7 @@ void ExportPageToPNG(Document *doc, int pageIndex, const char *filepath){
                 }
             }
             EndBlendMode();
-        } else {
-            for(int i = 0; i < layer->strokeCount; i++){
-                RenderStroke(*doc, &layer->strokes[i], 0);
-            }
-        }
+        } 
     }
     EndTextureMode();
 

@@ -33,7 +33,7 @@ static void Eraser_OnDrag(Document *doc, Vector2 pos, float pressure) {
     float eMinY = pos.y - eraserRadius;
     float eMaxY = pos.y + eraserRadius;
 
-    if (doc->useBakedRendering && activeLayer->tiles != NULL) {
+    if (activeLayer->tiles != NULL) {
 
         int startCol = (int)floor((eMinX * doc->renderScale) / TILE_SIZE);
         int endCol   = (int)floor((eMaxX * doc->renderScale) / TILE_SIZE);
@@ -125,62 +125,9 @@ static void Eraser_OnDrag(Document *doc, Vector2 pos, float pressure) {
                 }
             }
         }
-    } else {
-        for(int i = activeLayer->strokeCount - 1; i >=0; i--){
-            Stroke *s = &activeLayer->strokes[i];
-            if (s->hasBounds) {
-                Rectangle eraserRec = {pos.x - eraserRadius, pos.y - eraserRadius, eraserRadius * 2.0f, eraserRadius * 2.0f};
-                Rectangle strokeRec = {s->bounds.minX, s->bounds.minY, s->bounds.maxX - s->bounds.minX, s->bounds.maxY - s->bounds.minY};
-                if (!CheckCollisionRecs(eraserRec, strokeRec)) {
-                    continue; 
-                }
-            }
-            
-            bool hit = false;
-            float hitThreshold = (s->thickness / 2.0f) + eraserRadius;
+    } 
 
-            if(s->type == BRUSH_CIRCLE){
-                float radius = Vector2Distance(s->points[0].pos, s->points[1].pos);
-                float distToCenter = Vector2Distance(pos, s->points[0].pos);
-                if(fabsf(distToCenter - radius) <= hitThreshold) hit = true;
-            }
-            else if (s->type == BRUSH_RECTANGLE) {
-                Vector2 p1 = s->points[0].pos;
-                Vector2 p2 = s->points[1].pos;
-                Vector2 tr = {p2.x, p1.y};
-                Vector2 bl = {p1.x, p2.y};
-                if (DistancePointSegment(pos, p1, tr) <= hitThreshold ||
-                    DistancePointSegment(pos, tr, p2) <= hitThreshold ||
-                    DistancePointSegment(pos, p2, bl) <= hitThreshold ||
-                    DistancePointSegment(pos, bl, p1) <= hitThreshold) hit = true;
-            }
-            else if(s->type == BRUSH_TEXT && s->pointCount > 0){
-                int fontSize = (int)(s->thickness * 8.0f);
-                if(fontSize < 10) fontSize = 10;
-                int textWidth = MeasureText(s->text, fontSize);
-                Rectangle textRec = {s->points[0].pos.x, s->points[0].pos.y, (float)textWidth, (float)fontSize};
-                if(CheckCollisionCircleRec(pos, eraserRadius, textRec)) hit = true;
-            }
-            else if (s->pointCount >= 2) {
-                int step = (s->pointCount > 30) ? 3 : 1; 
-                for (int j = 0; j < s->pointCount - 1; j += step) {
-                    if (DistancePointSegment(pos, s->points[j].pos, s->points[j+1].pos) <= hitThreshold) {
-                        hit = true;
-                        break;
-                    }
-                }
-            }
-
-            if (hit) {
-                PushEraseCommand(doc->activePage, doc->pages[doc->activePage].activeLayer, s, i);
-                RemoveStrokeFromLayer(activeLayer, i);
-            }
-
-            break;
-        }
-    }
-
-    if (needsRebake && doc->useBakedRendering && activeLayer->tiles != NULL) {
+    if (needsRebake && activeLayer->tiles != NULL) {
         for (int row = 0; row < activeLayer->gridRows; row++) {
             for (int col = 0; col < activeLayer->gridCols; col++) {
                 int tileIndex = (row * activeLayer->gridCols) + col;

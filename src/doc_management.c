@@ -43,58 +43,58 @@ void FinishStroke(Stroke *currentStroke, Document *doc){
 
         AddStrokeToLayer(activeLayer, *currentStroke);
         PushDrawCommand(doc->activePage, doc->pages[doc->activePage].activeLayer, currentStroke);
-        if(doc->useBakedRendering){
+       
 
-           StrokeAABB bounds = CalculateStrokeAABB(currentStroke);
+        StrokeAABB bounds = CalculateStrokeAABB(currentStroke);
 
-            // Calculam indicii tile-urilor la scara logica (TILE_SIZE normal)
-            int startCol = (int)floor((bounds.minX * doc->renderScale) / TILE_SIZE);
-            int endCol   = (int)floor((bounds.maxX * doc->renderScale) / TILE_SIZE);
-            int startRow = (int)floor((bounds.minY * doc->renderScale) / TILE_SIZE);
-            int endRow   = (int)floor((bounds.maxY * doc->renderScale) / TILE_SIZE);
+        // Calculam indicii tile-urilor la scara logica (TILE_SIZE normal)
+        int startCol = (int)floor((bounds.minX * doc->renderScale) / TILE_SIZE);
+        int endCol   = (int)floor((bounds.maxX * doc->renderScale) / TILE_SIZE);
+        int startRow = (int)floor((bounds.minY * doc->renderScale) / TILE_SIZE);
+        int endRow   = (int)floor((bounds.maxY * doc->renderScale) / TILE_SIZE);
 
-            if (startCol < 0) startCol = 0;
-            if (startRow < 0) startRow = 0;
-            if (endCol >= activeLayer->gridCols) endCol = activeLayer->gridCols - 1;
-            if (endRow >= activeLayer->gridRows) endRow = activeLayer->gridRows - 1;
+        if (startCol < 0) startCol = 0;
+        if (startRow < 0) startRow = 0;
+        if (endCol >= activeLayer->gridCols) endCol = activeLayer->gridCols - 1;
+        if (endRow >= activeLayer->gridRows) endRow = activeLayer->gridRows - 1;
 
-            for (int row = startRow; row <= endRow; row++) {
-                for (int col = startCol; col <= endCol; col++) {
-                    int tileIndex = (row * activeLayer->gridCols) + col;
-                    Tile *tile = &activeLayer->tiles[tileIndex];
+        for (int row = startRow; row <= endRow; row++) {
+            for (int col = startCol; col <= endCol; col++) {
+                int tileIndex = (row * activeLayer->gridCols) + col;
+                Tile *tile = &activeLayer->tiles[tileIndex];
 
-                    int newStrokeIndex = activeLayer->strokeCount - 1;
-                    AddStrokeToTile(tile, newStrokeIndex);
+                int newStrokeIndex = activeLayer->strokeCount - 1;
+                AddStrokeToTile(tile, newStrokeIndex);
                     
-                    if (!tile->isAllocated) {
-                        tile->texture = LoadRenderTexture2DOnly(TILE_SIZE * 2, TILE_SIZE * 2);
-                        SetTextureFilter(tile->texture.texture, TEXTURE_FILTER_BILINEAR);
-                        tile->isAllocated = true;
+                if (!tile->isAllocated) {
+                    tile->texture = LoadRenderTexture2DOnly(TILE_SIZE * 2, TILE_SIZE * 2);
+                    SetTextureFilter(tile->texture.texture, TEXTURE_FILTER_BILINEAR);
+                    tile->isAllocated = true;
 
-                        BeginTextureMode(tile->texture);
-                        ClearBackground(BLANK);
-                        EndTextureMode();
-                    }
-                    
                     BeginTextureMode(tile->texture);
-
-                    Camera2D tileCam = {0};
-                    // Offset dublu pt spatiul 1024
-                    tileCam.offset = (Vector2){ -(float)(col * TILE_SIZE * 2.0f), -(float)(row * TILE_SIZE * 2.0f) };
-                    tileCam.zoom = doc->renderScale * 2.0f; // Fara *2.0f aici
-
-                    BeginMode2D(tileCam);
-                    BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
-
-                    // Randam incremental doar linia curenta pe tile-ul corespunzator
-                    RenderStroke(*doc, currentStroke, 0);
-                    
-                    EndBlendMode();
-                    EndMode2D();
+                    ClearBackground(BLANK);
                     EndTextureMode();
                 }
+                    
+                BeginTextureMode(tile->texture);
+
+                Camera2D tileCam = {0};
+                // Offset dublu pt spatiul 1024
+                tileCam.offset = (Vector2){ -(float)(col * TILE_SIZE * 2.0f), -(float)(row * TILE_SIZE * 2.0f) };
+                tileCam.zoom = doc->renderScale * 2.0f; // Fara *2.0f aici
+
+                BeginMode2D(tileCam);
+                BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
+
+                // Randam incremental doar linia curenta pe tile-ul corespunzator
+                RenderStroke(*doc, currentStroke, 0);
+                    
+                EndBlendMode();
+                EndMode2D();
+                EndTextureMode();
             }
         }
+        
     } else {
         //free(currentStroke->points);
         if(currentStroke->points !=NULL){
@@ -133,7 +133,7 @@ Document* CreateEmptyDocument(){
     doc->patternColor = (Color){200, 215,230, 255};
     doc->renderScale = 2.0f;
 
-    doc->useBakedRendering = true;
+  
     doc->pressureEnabled = true;
     doc->enableLayers = false;
     doc->notebookIndex = -1;

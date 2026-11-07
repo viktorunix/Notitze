@@ -26,7 +26,7 @@ void SaveDocumentBinary(const char *filename, Document *doc){
         float scale;
     } docMeta = {
         doc->pageWidth, doc->pageHeight, doc->ppi, doc->pageCount, doc->pattern,
-        doc->enableLayers, doc->useBakedRendering, doc->pressureEnabled, doc->renderScale
+        doc->enableLayers, doc->pressureEnabled, doc->renderScale
     };
     WriteChunk(file, "DOC ", &docMeta, sizeof(docMeta));
     struct{
@@ -119,7 +119,6 @@ bool LoadDocumentBinary(const char *filename, Document *doc){
             doc->ppi = meta.ppi;
             doc->pattern = meta.pattern;
             doc->enableLayers = meta.layers;
-            doc->useBakedRendering = meta.baked;
             doc->pressureEnabled = meta.pressure;
             doc->renderScale = meta.scale;
         }
@@ -200,9 +199,9 @@ bool LoadDocumentBinary(const char *filename, Document *doc){
         fseek(file, chunkEnd, SEEK_SET);
     }
 
-    if (doc->useBakedRendering) {
-        RebakeAllLayers(doc);
-    }
+
+    RebakeAllLayers(doc);
+    
     doc->activePage = 0;
     fclose(file);
     return true;
@@ -219,7 +218,6 @@ bool LoadLegacyNTZ2(FILE *file, Document *doc){
     bytes_read = fread(&doc->pattern, sizeof(int),1,file);
     bytes_read = fread(&doc->enableLayers, sizeof(bool),1,file);
 
-    bytes_read = fread(&doc->useBakedRendering, sizeof(bool),1,file);
     bytes_read = fread(&doc->renderScale, sizeof(float), 1, file);
 
     bytes_read = fread(&doc->pressureEnabled, sizeof(bool),1,file);
@@ -269,9 +267,9 @@ bool LoadLegacyNTZ2(FILE *file, Document *doc){
             }
         }
     }
-    if (doc->useBakedRendering) {
-        RebakeAllLayers(doc);
-    }
+
+    RebakeAllLayers(doc);
+
     doc->activePage = 0;
     fclose(file);
     return true;

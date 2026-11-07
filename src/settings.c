@@ -101,14 +101,11 @@ void SettingsPage(Document *doc,Settings *settings, BindState *listeningForBind)
     }
     DrawText("Engine", boxX + 50, boxY + 245, 25, WHITE);
     int engineY = boxY + 285;
-    if(GUIButton((Rectangle){col1X, engineY, 180, 40}, doc->useBakedRendering ? "Mode: Baked" : "Mode: Live", doc->useBakedRendering)){
-        doc->useBakedRendering = !doc->useBakedRendering;
-        RebakeAllLayers(doc);
-    }
+    
     engineY +=50;
     if(GUIButton((Rectangle){col1X, engineY, 180, 40}, doc->pressureEnabled ? "Pressure: ON" : "Pressure: OFF", doc->pressureEnabled)){
         doc->pressureEnabled = !doc->pressureEnabled;
-        if(doc->useBakedRendering) RebakeAllLayers(doc);
+        RebakeAllLayers(doc);
     }
     engineY +=50;
     DrawText("Bake Scale", col1X, engineY + 10, 20, LIGHTGRAY);

@@ -84,7 +84,6 @@ typedef struct {
     float pageHeight;
     int ppi;
 
-    bool useBakedRendering;
     float renderScale;
     bool pressureEnabled;
 

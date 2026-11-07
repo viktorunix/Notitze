@@ -75,7 +75,7 @@ void UndoCommand(Document *doc){
         int removedIndex = layer->strokeCount - 1;
         StrokePoint *pointsToFree = layer->strokes[removedIndex].points;
 
-        if(doc->useBakedRendering && layer->tiles != NULL){
+        if(layer->tiles != NULL){
             int totalTiles = layer->gridCols * layer->gridRows;
             
             for (int t = 0; t < totalTiles; t++) {
@@ -137,7 +137,7 @@ void UndoCommand(Document *doc){
         layer->strokes[cmd.strokeIndex] = cmd.strokeData;
         layer->strokeCount++;
 
-        if(doc->useBakedRendering && layer->tiles != NULL){
+        if(layer->tiles != NULL){
             int totalTiles = layer->gridCols * layer->gridRows;
 
             for(int t = 0; t < totalTiles; t++){
@@ -167,7 +167,7 @@ void UndoCommand(Document *doc){
             }
         }
         
-        if(doc->useBakedRendering && layer->tiles != NULL){
+        if(layer->tiles != NULL){
             for (int row = startRow; row <= endRow; row++) {
                 for (int col = startCol; col <= endCol; col++) {
                     int tileIndex = (row * layer->gridCols) + col;
