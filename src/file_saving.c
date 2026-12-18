@@ -1,10 +1,65 @@
 #include "include/file_saving.h"
 #include "include/command_system.h"
+#include "include/memory.h"
 #include "include/raylib.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #define MAX_PATH 1024
+
+
+static void WriteU8(FILE *f, uint8_t v){
+    fwrite(&v,1, 1, f);
+}
+static void WriteU32(FILE*f, uint32_t v){
+    uint8_t b[4] = {
+        v & 0xFF,
+        (v >> 8) & 0xFF,
+        (v >> 16) & 0xFF,
+        (v >> 24) & 0xFF
+    };
+    fwrite(b, 1, 4, f);
+}
+static void WriteI32(FILE *f, int32_t v){
+    WriteU32(f, (uint32_t)v);
+}
+static void WriteF32(FILE *f, float v){
+    uint32_t bits;
+    memcpy(&bits, &v, sizeof(bits));
+    WriteU32(f, bits);
+}
+
+static uint8_t ReadU8(FILE *f){
+    uint8_t v = 0;
+    fread(&v, 1, 1, f);
+    return v;
+}
+static uint32_t ReadU32(FILE *f){
+    uint8_t b[4] = {0};
+    fread(b, 1, 4, f);
+    return (uint32_t)b[0] |
+        ((uint32_t)b[1] << 8) |
+        ((uint32_t)b[2] << 16) |
+        ((uint32_t)b[3] << 24);
+}
+static bool ReadU32Safe(FILE *f, uint32_t *out){
+    uint8_t b[4];
+    if(fread(b,1,4,f) != 4) return false;
+    *out = (uint32_t)b[0] |
+        ((uint32_t)b[1] << 8) |
+        ((uint32_t)b[2] << 16) |
+        ((uint32_t)b[3] << 24);
+    return true;
+}
+static int32_t ReadI32(FILE *f){
+    return (int32_t)ReadU32(f);
+}
+static float ReadF32(FILE *f){
+    uint32_t bits = ReadU32(f);
+    float v = 0.0f;
+    memcpy(&v, &bits, sizeof(v));
+    return v;
+}
 static void CopyBytes(FILE *src, FILE *dst, uint32_t size){
     char buffer[4096];
     uint32_t remaining = size;
@@ -16,78 +71,94 @@ static void CopyBytes(FILE *src, FILE *dst, uint32_t size){
         remaining -=(uint32_t)n;
     }
 }
-static void WriteChunk(FILE *file, const char tag[4], void *data, uint32_t size){
-    fwrite(tag,1,4,file);
-    fwrite(&size, sizeof(uint32_t),1,file);
-    if(size > 0 && data != NULL)
-        fwrite(data,1,size,file);
+static void WriteChunk(FILE *file, const char tag[4], void *data, uint32_t size) {
+    fwrite(tag, 1, 4, file);
+    WriteU32(file, size);
+    if (size > 0 && data != NULL)
+        fwrite(data, 1, size, file);
 }
-
 void SaveDocumentBinary(const char *filename, Document *doc){
     FILE *file = fopen(filename, "wb");
     if(!file) return;
 
-    char magic[4] = "NTZ3";
-    fwrite(magic, sizeof(char), 4, file);
+    fwrite("NTZ4", 1, 4, file);
 
-    struct{
-        float w, h;
-        int ppi, count, pattern;
-        bool layers, baked, pressure;
-        float scale;
-    } docMeta = {
-        doc->pageWidth, doc->pageHeight, doc->ppi, doc->pageCount, doc->pattern,
-        doc->enableLayers,false, doc->pressureEnabled, doc->renderScale
-    };
-    WriteChunk(file, "DOC ", &docMeta, sizeof(docMeta));
-    struct{
-        Color c;
-        float s;
-    } bkgdMeta = {doc->patternColor, doc->patternSpacing};
-    WriteChunk(file, "BKGD", &bkgdMeta, sizeof(bkgdMeta));
+    // DOC chunk 26 bytes
+    fwrite("DOC ", 1, 4, file);
+    WriteU32(file, 26);
+    WriteF32(file, doc->pageWidth);
+    WriteF32(file, doc->pageHeight);
+    WriteI32(file, doc->ppi);
+    WriteI32(file, doc->pageCount);
+    WriteI32(file, (int32_t)doc->pattern);
+    WriteU8(file, doc->enableLayers ? 1 : 0);
+    WriteU8(file, doc->pressureEnabled ? 1 : 0);
+    WriteF32(file, doc->renderScale);
+
+    // BKGD chunk 8 bytes
+    fwrite("BKGD", 1, 4, file);
+    WriteU32(file, 8);
+    WriteU8(file, doc->patternColor.r);
+    WriteU8(file, doc->patternColor.g);
+    WriteU8(file, doc->patternColor.b);
+    WriteU8(file, doc->patternColor.a);
+    WriteF32(file, doc->patternSpacing);
+
     for(int p = 0; p < doc->pageCount; p++){
         Page *page = &doc->pages[p];
-        struct {
-            int layerCount, activeLayer;
-        } pageMeta = {page->layerCount, page->activeLayer};
-        WriteChunk(file, "PAGE",&pageMeta, sizeof(pageMeta));
 
-        for(int l = 0 ; l < page->layerCount; l++){
+        //PAGE chunk 8 bytes
+        fwrite("PAGE", 1, 4, file);
+        WriteU32(file, 8);
+        WriteI32(file, page->layerCount);
+        WriteI32(file, page->activeLayer);
+
+        for(int l = 0; l < page->layerCount; l++){
             Layer *layer = &page->layers[l];
-            struct {
-                bool isVisible;
-                int strokeCount;
-            } layerMeta = {layer->isVisible, layer->strokeCount};
 
-            WriteChunk(file, "LAYR", &layerMeta, sizeof(layerMeta));
+            //LAYR chunk 5 bytes
+            fwrite("LAYR", 1, 4, file);
+            WriteU32(file, 5);
+            WriteU8(file, layer->isVisible ? 1 : 0);
+            WriteI32(file, layer->strokeCount);
+
             for(int s = 0; s < layer->strokeCount; s++){
                 Stroke *stroke = &layer->strokes[s];
-                struct{
-                    int type;
-                    Color color;
-                    float thickness;
-                    int pointCount;
-                    char text[128];
-                } strokeMeta ={stroke->type, stroke->color, stroke->thickness, stroke->pointCount};
-                strcpy(strokeMeta.text, stroke->text);
-                WriteChunk(file, "STRM", &strokeMeta, sizeof(strokeMeta));
 
-                uint32_t pointSize = stroke->pointCount * sizeof(StrokePoint);
-                WriteChunk(file, "STRP", stroke->points, pointSize);
+                //STRM chunk 144 bytes
+                fwrite("STRM", 1, 4, file);
+                WriteU32(file, 144);
+                WriteI32(file, (int32_t)stroke->type);
+                WriteU8(file, stroke->color.r);
+                WriteU8(file, stroke->color.g);
+                WriteU8(file, stroke->color.b);
+                WriteU8(file, stroke->color.a);
+                WriteF32(file, stroke->thickness);
+                WriteI32(file, stroke->pointCount);
+
+                char textBuf[128] = {0};
+                strncpy(textBuf, stroke->text, 127);
+                fwrite(textBuf, 1, 128, file);
+
+                //STRP chunk pointCount * 12 bytes
+                fwrite("STRP",1,4, file);
+                WriteU32(file, (uint32_t)(stroke->pointCount * 12));
+                for(int i = 0; i < stroke->pointCount; i++){
+                    WriteF32(file, stroke->points[i].pos.x);
+                    WriteF32(file, stroke->points[i].pos.y);
+                    WriteF32(file, stroke->points[i].pressure);
+                }
             }
         }
     }
     fclose(file);
 }
-
 bool LoadDocumentBinary(const char *filename, Document *doc){
-    ClearCommandHistory();
-    int totalLayers = 0;
     FILE *file = fopen(filename, "rb");
     if(!file) return false;
+
     char magic[5] = {0};
-    fread(magic, 1, 4, file);
-    if(strncmp(magic, "NTZ", 3) != 0){
+    if(fread(magic, 1, 4, file) != 4 || strncmp(magic, "NTZ", 3) != 0){
         fclose(file);
         return false;
     }
@@ -95,6 +166,7 @@ bool LoadDocumentBinary(const char *filename, Document *doc){
     Texture2D tempBrush = doc->brushTex;
     Texture2D tempPencil = doc->pencilTex;
 
+    ClearCommandHistory();
     FreeDocument(doc);
     doc->brushTex = tempBrush;
     doc->pencilTex = tempPencil;
@@ -109,116 +181,157 @@ bool LoadDocumentBinary(const char *filename, Document *doc){
     Layer *currentLayer = NULL;
     Stroke *currentStroke = NULL;
 
-    while(!feof(file)){
+    while (!feof(file)){
         char tag[5] = {0};
-        if(fread(tag, sizeof(char), 4, file) != 4) break;
+        if(fread(tag, 1, 4, file) != 4) break;
 
-        uint32_t chunkSize = 0;
-        size_t bytes_read;
-        bytes_read = fread(&chunkSize, sizeof(uint32_t),1,file);
+        uint32_t chunkSize = ReadU32(file);
         long chunkEnd = ftell(file) + chunkSize;
 
         if(strcmp(tag, "DOC ") == 0){
-            struct {
-                float w, h;
-                int ppi, count, pattern;
-                bool layers, baked, pressure;
-                float scale;
-            } meta;
-            bytes_read = fread(&meta, sizeof(meta),1,file);
-            doc->pageWidth = meta.w;
-            doc->pageHeight = meta.h;
-            doc->ppi = meta.ppi;
-            doc->pattern = meta.pattern;
-            doc->enableLayers = meta.layers;
-            doc->pressureEnabled = meta.pressure;
-            doc->renderScale = (meta.scale > 0.0f) ? meta.scale : 2.0f;
+            doc->pageWidth = ReadF32(file);
+            doc->pageHeight = ReadF32(file);
+            doc->ppi = ReadI32(file);
+            (void)ReadI32(file); //pagecount (pages are added as PAGE chunks)
+            doc->pattern = (BgPattern)ReadI32(file);
+            doc->enableLayers = ReadU8(file) != 0;
+            doc->pressureEnabled = ReadU8(file) != 0;
+            float scale = ReadF32(file);
+            doc->renderScale = (scale >0.0f) ? scale : 2.0f;
         }
-        else if(strcmp(tag, "BKGD") == 0){
-            struct {Color c; float s;} meta;
-            bytes_read = fread(&meta, sizeof(meta),1,file);
-            doc->patternColor = meta.c;
-            doc->patternSpacing = meta.s;
+        else if (strcmp(tag, "BKGD") == 0){
+            doc->patternColor.r = ReadU8(file);
+            doc->patternColor.g = ReadU8(file);
+            doc->patternColor.b = ReadU8(file);
+            doc->patternColor.a = ReadU8(file);
+            doc->patternSpacing = ReadF32(file);
         }
         else if(strcmp(tag, "PAGE") == 0){
             AddPageToDocument(doc);
             currentPage = &doc->pages[doc->pageCount - 1];
-
             FreePage(currentPage);
             currentPage->layerCount = 0;
             currentPage->layerCapacity = 0;
             currentPage->layers = NULL;
 
-            struct {int layerCount, activeLayer;}meta;
-            bytes_read = fread(&meta, sizeof(meta),1,file);
-            currentPage->activeLayer = meta.activeLayer;
+            (void)ReadI32(file); // layerCount (layers are added as LAYR chunks)
+            currentPage->activeLayer = ReadI32(file);
         }
         else if(strcmp(tag, "LAYR") == 0){
-            totalLayers++;
-            if(!currentPage) continue;
-
+            if(!currentPage){
+                fseek(file, chunkEnd, SEEK_SET);
+                continue;
+            }
             if(currentPage->layerCount >= currentPage->layerCapacity){
                 currentPage->layerCapacity = currentPage->layerCapacity == 0 ? 4 : currentPage->layerCapacity * 2;
                 currentPage->layers = (Layer *)realloc(currentPage->layers, currentPage->layerCapacity * sizeof(Layer));
             }
 
             currentLayer = &currentPage->layers[currentPage->layerCount];
-            currentLayer->strokes = NULL;
-            currentLayer->strokeCount = 0;
-            currentLayer->capacity = 0;
-            currentLayer->tiles = NULL;
-            currentLayer->gridCols = 0;
-            currentLayer->gridRows = 0;
-
-            struct {bool isVisible; int strokeCount;} meta;
-            bytes_read = fread(&meta, sizeof(meta), 1, file);
-            currentLayer->isVisible = meta.isVisible;
-
+            *currentLayer = (Layer){0};
+            currentLayer->isVisible = ReadU8(file) !=0;
+            (void)ReadI32(file); //strokeCount
             currentPage->layerCount++;
         }
         else if(strcmp(tag, "STRM") == 0){
-            if(!currentLayer) continue;
+            if(!currentLayer){
+                fseek(file, chunkEnd, SEEK_SET);
+                continue;
+            }
             if(currentLayer->strokeCount >= currentLayer->capacity){
                 currentLayer->capacity = currentLayer->capacity == 0 ? 32 : currentLayer->capacity * 2;
                 currentLayer->strokes = (Stroke *)realloc(currentLayer->strokes, currentLayer->capacity * sizeof(Stroke));
+
             }
+
             currentStroke = &currentLayer->strokes[currentLayer->strokeCount];
-            struct {int type; Color color; float thickness; int pointCount; char text[128];} meta = {0};
-            size_t toRead = chunkSize < sizeof(meta) ? chunkSize : sizeof(meta);
-            bytes_read = fread(&meta, 1, toRead, file);
+            *currentStroke = (Stroke){0};
 
-            currentStroke->type = meta.type;
-            currentStroke->color = meta.color;
-            currentStroke->thickness = meta.thickness;
-            currentStroke->pointCount = meta.pointCount;
-            strcpy(currentStroke->text, meta.text);
+            currentStroke->type = (BrushType)ReadI32(file);
+            currentStroke->color.r = ReadU8(file);
+            currentStroke->color.g = ReadU8(file);
+            currentStroke->color.b = ReadU8(file);
+            currentStroke->color.a = ReadU8(file);
+            currentStroke->thickness = ReadF32(file);
+            currentStroke->pointCount = ReadI32(file);
 
-            currentStroke->capacity = meta.pointCount;
+            fread(currentStroke->text, 1,128, file);
+            currentStroke->text[127] = '\0';
+
+            currentStroke->capacity = currentStroke->pointCount;
             currentStroke->points = NULL;
-
-            // Aceasta linie asigura recacularea bounds-urilor (AABB) si prevenirea coruperii memoriei
             currentStroke->hasBounds = false;
 
             currentLayer->strokeCount++;
         }
         else if(strcmp(tag, "STRP") == 0){
             if(currentStroke && currentStroke->pointCount > 0){
-                currentStroke->points = (StrokePoint *)malloc(chunkSize);
-                bytes_read = fread(currentStroke->points, 1, chunkSize, file);
+                currentStroke->points = (StrokePoint*)malloc(currentStroke->pointCount * sizeof(StrokePoint));
+                for(int i = 0; i < currentStroke->pointCount; i++){
+                    currentStroke->points[i].pos.x = ReadF32(file);
+                    currentStroke->points[i].pos.y = ReadF32(file);
+                    currentStroke->points[i].pressure = ReadF32(file);
+                }
             }
         }
-
         fseek(file, chunkEnd, SEEK_SET);
     }
-
-
     RebakeAllLayers(doc);
-
     doc->activePage = 0;
-    //fclose(file);
+    fclose(file);
     return true;
 }
+NotebookIndex ScanNotebook(const char *filename){
+    NotebookIndex idx = {0};
+    FILE *file = fopen(filename, "rb");
+    if(!file) return idx;
 
+    char magic[5] = {0};
+    if(fread(magic, 1, 4, file) != 4 || strcmp(magic, "NTZB") != 0){
+        fclose(file);
+        return idx;
+    }
+
+    char tempTitle[64] = "Untitled Note";
+
+    while(!feof(file)){
+        char tag[5] = {0};
+        if(fread(tag, 1,4,file) != 4) break;
+        uint32_t size = ReadU32(file);
+
+        long chunkStart = ftell(file);
+
+        if(strcmp(tag, "TITL") == 0){
+            uint32_t readSize = size < 63 ? size : 63;
+            fread(tempTitle, 1, readSize, file);
+            tempTitle[readSize] = '\0';
+
+        }
+        else if(strcmp(tag, "FILE") == 0){
+            strcpy(idx.entries[idx.count].title, tempTitle);
+            idx.entries[idx.count].fileOffset = chunkStart;
+            idx.entries[idx.count].fileSize = size;
+
+            char ntzMagic[4] = {0};
+            if(fread(ntzMagic, 1, 4, file) == 4 && strncmp(ntzMagic, "NTZ4", 4) == 0){
+                char docTag[4] = {0};
+                if(fread(docTag, 1, 4, file) == 4 && strncmp(docTag, "DOC ", 4) == 0){
+                    (void)ReadU32(file); //docsize
+                    idx.entries[idx.count].w = ReadF32(file);
+                    idx.entries[idx.count].h = ReadF32(file);
+                    (void)ReadI32(file); //ppi
+                    idx.entries[idx.count].pageCount = ReadI32(file);
+                }
+            }
+            idx.count++;
+            strcpy(tempTitle, "Untitled Note");
+            if(idx.count >= 256) break;
+        }
+        fseek(file, chunkStart + size, SEEK_SET);
+    }
+    fclose(file);
+    return idx;
+}
 bool LoadLegacyNTZ2(FILE *file, Document *doc){
     size_t bytes_read;
     bytes_read = fread(&doc->pageWidth, sizeof(float),1,file);
@@ -283,7 +396,6 @@ bool LoadLegacyNTZ2(FILE *file, Document *doc){
     RebakeAllLayers(doc);
 
     doc->activePage = 0;
-    fclose(file);
     return true;
 }
 
@@ -377,83 +489,19 @@ const char* ShowOpenFileDialog() {
     return NULL;
 }
 
-NotebookIndex ScanNotebook(const char *filename){
-    size_t bytes_read;
-    NotebookIndex idx = {0};
-    FILE *file = fopen(filename, "rb");
-    if (!file) return idx;
 
-    char magic[5] = {0};
-    bytes_read = fread(magic, 1, 4, file);
-    if(strcmp(magic, "NTZB") != 0){
-        fclose(file);
-        return idx;
-    }
-
-    char tempTitle[64] = "Untitled Note";
-
-    while(!feof(file)){
-        char tag[5] = {0};
-        uint32_t size = 0;
-        if (fread(tag, 1, 4, file) != 4) break;
-        if (fread(&size, sizeof(uint32_t), 1, file) != 1) break;
-
-        long chunkStart = ftell(file);
-
-        if(strcmp(tag, "TITL")  == 0) {
-            int readSize = size < 63 ? size : 63;
-            bytes_read = fread(tempTitle, 1, readSize, file);
-            tempTitle[readSize] = '\0';
-        }
-        else if (strcmp(tag, "FILE") == 0){
-            strcpy(idx.entries[idx.count].title, tempTitle);
-            idx.entries[idx.count].fileOffset = chunkStart;
-            idx.entries[idx.count].fileSize = size;
-
-            char ntzMagic[4];
-            bytes_read = fread(ntzMagic, 1, 4, file);
-            if(strncmp(ntzMagic, "NTZ3", 4) == 0){
-                char docTag[4];
-                uint32_t docSize;
-                bytes_read = fread(docTag, 1, 4, file);
-                bytes_read = fread(&docSize, sizeof(uint32_t), 1, file);
-                if(strncmp(docTag, "DOC ", 4) == 0){
-                    struct {float w, h; int ppi, count;} meta;
-                    bytes_read = fread(&meta, sizeof(meta), 1, file);
-                    idx.entries[idx.count].w = meta.w;
-                    idx.entries[idx.count].h = meta.h;
-                    idx.entries[idx.count].pageCount = meta.count;
-                }
-            }
-            idx.count++;
-            strcpy(tempTitle, "Untitled Note");
-            if(idx.count >= 256) break;
-        }
-        fseek(file, chunkStart + size, SEEK_SET);
-    }
-    fclose(file);
-    return idx;
-}
-
-void LoadFromNotebook(const char *notebookPath, int index, Document *doc){
+void LoadFromNotebook(const char *notebookPath, int index, Document *doc) {
     NotebookIndex idx = ScanNotebook(notebookPath);
-    if(index < 0 || index >= idx.count) return;
+    if (index < 0 || index >= idx.count) return;
 
-    FILE *nb  = fopen(notebookPath, "rb");
-    if(!nb) return;
+    FILE *nb = fopen(notebookPath, "rb");
+    if (!nb) return;
     fseek(nb, idx.entries[index].fileOffset, SEEK_SET);
 
     const char *tempPath = "temp_load.ntz";
     FILE *temp = fopen(tempPath, "wb");
-    if(temp){
-        char buffer[4096];
-        uint32_t remaining = idx.entries[index].fileSize;
-        while (remaining > 0){
-            uint32_t toRead = remaining > sizeof(buffer) ? sizeof(buffer) : remaining;
-            fread(buffer, 1, toRead, nb);
-            fwrite(buffer, 1, toRead, temp);
-            remaining -= toRead;
-        }
+    if (temp) {
+        CopyBytes(nb, temp, idx.entries[index].fileSize);
         fclose(temp);
 
         LoadDocumentBinary(tempPath, doc);
@@ -465,55 +513,49 @@ void LoadFromNotebook(const char *notebookPath, int index, Document *doc){
     fclose(nb);
 }
 
-void SaveToNotebook(const char *notebookPath, Document *doc){
+
+void SaveToNotebook(const char *notebookPath, Document *doc) {
     const char *tempPath = "temp_save.ntz";
     SaveDocumentBinary(tempPath, doc);
 
     FILE *temp = fopen(tempPath, "rb");
-    if(!temp) return;
+    if (!temp) return;
     fseek(temp, 0, SEEK_END);
-    uint32_t newFileSize = ftell(temp);
+    uint32_t newFileSize = (uint32_t)ftell(temp);
     fseek(temp, 0, SEEK_SET);
 
     NotebookIndex idx = ScanNotebook(notebookPath);
 
-    if(doc->notebookIndex >= 0 && doc->notebookIndex < idx.count){
+    if (doc->notebookIndex >= 0 && doc->notebookIndex < idx.count) {
         const char *rewritePath = "temp_rewrite.ntzbook";
         FILE *oldNb = fopen(notebookPath, "rb");
         FILE *newNb = fopen(rewritePath, "wb");
 
-        char magic[4] = "NTZB";
-        fwrite(magic, 1, 4, newNb);
+        fwrite("NTZB", 1, 4, newNb);
         fseek(oldNb, 4, SEEK_SET);
 
         int currentIndex = 0;
-        while(!feof(oldNb) && currentIndex < idx.count){
+        while (!feof(oldNb) && currentIndex < idx.count) {
             char tag[5] = {0};
             uint32_t size = 0;
-            if(fread(tag, 1, 4, oldNb) != 4) break;
-            if(fread(&size, sizeof(uint32_t), 1, oldNb) != 1) break;
+            if (fread(tag, 1, 4, oldNb) != 4) break;
+            if (!ReadU32Safe(oldNb, &size)) break;
             long chunkStart = ftell(oldNb);
 
-            if(currentIndex == doc->notebookIndex){
-                if(strcmp(tag, "TITL") == 0){
-                    uint32_t titleLen = strlen(doc->documentTitle);
-                    WriteChunk(newNb, "TITL", doc->documentTitle, titleLen);
-
-                } else if(strcmp(tag, "FILE") == 0){
+            if (currentIndex == doc->notebookIndex) {
+                if (strcmp(tag, "TITL") == 0) {
+                    WriteChunk(newNb, "TITL", doc->documentTitle, (uint32_t)strlen(doc->documentTitle));
+                } else if (strcmp(tag, "FILE") == 0) {
                     fwrite("FILE", 1, 4, newNb);
-                    fwrite(&newFileSize, sizeof(uint32_t), 1, newNb);
-                    char buffer[4096];
-                    while(!feof(temp)){
-                        size_t bytes = fread(buffer, 1, sizeof(buffer), temp);
-                        if(bytes > 0) fwrite(buffer, 1, bytes, newNb);
-                    }
+                    WriteU32(newNb, newFileSize);
+                    CopyBytes(temp, newNb, newFileSize);
                     currentIndex++;
                 }
-            } else{
+            } else {
                 fwrite(tag, 1, 4, newNb);
-                fwrite(&size, sizeof(uint32_t), 1, newNb);
+                WriteU32(newNb, size);
                 CopyBytes(oldNb, newNb, size);
-                if(strcmp(tag, "FILE") == 0) currentIndex++;
+                if (strcmp(tag, "FILE") == 0) currentIndex++;
             }
             fseek(oldNb, chunkStart + size, SEEK_SET);
         }
@@ -536,24 +578,20 @@ void SaveToNotebook(const char *notebookPath, Document *doc){
         }
 
         if (!exists) {
-            char magic[4] = "NTZB";
-            fwrite(magic, 1, 4, nb);
+            fwrite("NTZB", 1, 4, nb);
         }
 
-        uint32_t titleLen = strlen(doc->documentTitle);
-        if(titleLen == 0){
+        uint32_t titleLen = (uint32_t)strlen(doc->documentTitle);
+        if (titleLen == 0) {
             strcpy(doc->documentTitle, "Untitled");
             titleLen = 8;
         }
         WriteChunk(nb, "TITL", doc->documentTitle, titleLen);
 
-        fwrite("FILE", 1,4, nb);
-        fwrite(&newFileSize, sizeof(uint32_t), 1, nb);
-        char buffer[4096];
-        while(!feof(temp)){
-            size_t bytes = fread(buffer, 1, sizeof(buffer), temp);
-            if(bytes > 0) fwrite(buffer, 1, bytes, nb);
-        }
+        fwrite("FILE", 1, 4, nb);
+        WriteU32(nb, newFileSize);
+        CopyBytes(temp, nb, newFileSize);
+
         fclose(nb);
         fclose(temp);
         remove(tempPath);
@@ -637,8 +675,7 @@ void DeleteFromNotebook(const char *notebookPath, int targetIndex){
         char tag[5] = {0};
         uint32_t size = 0;
         if (fread(tag, 1, 4, oldNb) != 4 ) break;
-        if (fread(&size, sizeof(uint32_t), 1, oldNb) != 1) break;
-
+        if(!ReadU32Safe(oldNb, &size)) break;
         long chunkStart = ftell(oldNb);
 
         //if found note we skip it
@@ -648,8 +685,7 @@ void DeleteFromNotebook(const char *notebookPath, int targetIndex){
             }
         } else {
             fwrite(tag, 1, 4, newNb);
-            fwrite(&size, sizeof(uint32_t), 1, newNb);
-
+            WriteU32(newNb, size);
             CopyBytes(oldNb, newNb, size);
             if(strcmp(tag, "FILE") == 0){
                 currentIndex++;
