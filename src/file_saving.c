@@ -4,7 +4,17 @@
 #include <stdint.h>
 #include <stdio.h>
 #define MAX_PATH 1024
-
+static void CopyBytes(FILE *src, FILE *dst, uint32_t size){
+    char buffer[4096];
+    uint32_t remaining = size;
+    while(remaining > 0){
+        uint32_t toRead = remaining > sizeof(buffer) ? sizeof(buffer) : remaining;
+        size_t n = fread(buffer, 1, toRead, src);
+        if  (n==0) break;
+        fwrite(buffer, 1, n, dst);
+        remaining -=(uint32_t)n;
+    }
+}
 static void WriteChunk(FILE *file, const char tag[4], void *data, uint32_t size){
     fwrite(tag,1,4,file);
     fwrite(&size, sizeof(uint32_t),1,file);
@@ -500,14 +510,7 @@ void SaveToNotebook(const char *notebookPath, Document *doc){
             } else{
                 fwrite(tag, 1, 4, newNb);
                 fwrite(&size, sizeof(uint32_t), 1, newNb);
-                char buffer[4096];
-                uint32_t remaining = size;
-                while(remaining > 0){
-                    uint32_t toRead = remaining > sizeof(buffer) ? sizeof(buffer) : remaining;
-                    fread(buffer, 1, toRead, oldNb);
-                    fwrite(buffer, 1, toRead, newNb);
-                    remaining -= toRead;
-                }
+                CopyBytes(oldNb, newNb, size);
                 if(strcmp(tag, "FILE") == 0) currentIndex++;
             }
             fseek(oldNb, chunkStart + size, SEEK_SET);
@@ -645,14 +648,7 @@ void DeleteFromNotebook(const char *notebookPath, int targetIndex){
             fwrite(tag, 1, 4, newNb);
             fwrite(&size, sizeof(uint32_t), 1, newNb);
 
-            char buffer[4096];
-            uint32_t remaining = size;
-            while (remaining > 0) {
-                uint32_t toRead = remaining > sizeof(buffer) ? sizeof(buffer) : remaining;
-                fread(buffer, 1, toRead, oldNb);
-                fwrite(buffer, 1, toRead, newNb);
-                remaining -= toRead;
-            }
+            CopyBytes(oldNb, newNb, size);
             if(strcmp(tag, "FILE") == 0){
                 currentIndex++;
             }
@@ -701,15 +697,7 @@ void RenameInNotebook(const char *notebookPath, int targetIndex, const char *new
         else {
             fwrite(tag, 1, 4, newNb);
             fwrite(&size, sizeof(uint32_t), 1, newNb);
-
-            char buffer[4096];
-            uint32_t remaining = size;
-            while (remaining > 0) {
-                uint32_t toRead = remaining > sizeof(buffer) ? sizeof(buffer) : remaining;
-                fread(buffer, 1, toRead, oldNb);
-                fwrite(buffer, 1, toRead, newNb);
-                remaining -= toRead;
-            }
+            CopyBytes(oldNb, newNb, size);
             if (strcmp(tag, "FILE") == 0) {
                 currentIndex++;
             }

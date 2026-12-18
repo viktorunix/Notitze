@@ -3,7 +3,7 @@
 #include "../include/doc_management.h"
 #include "../include/command_system.h"
 
-extern float currentBrushThickness;
+
 float DistancePointSegment(Vector2 p, Vector2 a, Vector2 b){
     Vector2 ab = Vector2Subtract(b, a);
     Vector2 ap = Vector2Subtract(p, a);
@@ -19,7 +19,7 @@ float DistancePointSegment(Vector2 p, Vector2 a, Vector2 b){
 }
 
 static void Eraser_OnDrag(Document *doc, Vector2 pos, float pressure) {
-    float eraserRadius = currentBrushThickness * 2.0f;
+    float eraserRadius = doc->tool.brushThickness * 2.0f;
     Layer *activeLayer = &doc->pages[doc->activePage].layers[doc->pages[doc->activePage].activeLayer];
 
     int totalTiles = activeLayer->gridCols * activeLayer->gridRows;

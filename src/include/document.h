@@ -10,6 +10,7 @@ typedef struct {
     float minX, minY, maxX, maxY;
 } StrokeAABB;
 
+
 typedef struct Tile {
     RenderTexture2D texture;
     bool isAllocated;
@@ -46,7 +47,11 @@ typedef struct {
     StrokeAABB bounds;
     bool hasBounds;
 } Stroke;
-
+typedef struct{
+    Stroke currentStroke;
+    Color brushColor;
+    float brushThickness;
+} ToolState;
 typedef struct {
     bool isVisible;
 
@@ -93,6 +98,7 @@ typedef struct {
     Color patternColor;
     float patternSpacing;
 
+    ToolState tool;
     int notebookIndex;
     char documentTitle[64];
 } Document;

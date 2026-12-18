@@ -7,7 +7,7 @@
 #define PAGE_GAP 60
 
 
-extern Stroke currentStroke;
+
 void PollInputState(InputState *state, Settings *settings, Camera2D camera, bool guiHovered){
     static Vector2 smoothedPos = {0};
     static float smoothedPressure = 0.0f;

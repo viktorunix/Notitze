@@ -3,9 +3,7 @@
 #include "../include/doc_management.h"
 #include <string.h>
 
-extern Stroke currentStroke;
-extern Color currentBrushColor;
-extern float currentBrushThickness;
+
 
 static bool isTyping = false;
 static char textBuffer[128] = "";
@@ -15,15 +13,16 @@ static void Text_OnPress(Document *doc, Vector2 pos, float pressure){
     if(isTyping){
         // if clicked elswere commit the current text
         if(strlen(textBuffer) > 0){
-            currentStroke = (Stroke){0};
-            currentStroke.type = BRUSH_TEXT;
-            currentStroke.color = currentBrushColor;
-            currentStroke.thickness = currentBrushThickness;
-            strcpy(currentStroke.text, textBuffer);
+            Stroke *s = &doc->tool.currentStroke;
+            *s = (Stroke){0};
+            s->type = BRUSH_TEXT;
+            s->color = doc->tool.brushColor;
+            s->thickness = doc->tool.brushThickness;
+            strcpy(s->text, textBuffer);
 
             //single point for storing the position of the text
-            AddPointToStroke(&currentStroke, textLocation, 1.0f);
-            FinishStroke(&currentStroke, doc);
+            AddPointToStroke(s, textLocation, 1.0f);
+            FinishStroke(s, doc);
         }
         isTyping = false;
         doc->isDrawing = false;
@@ -64,21 +63,22 @@ static void Text_RenderPreview(Document *doc, Vector2 pos, float thickness){
         }
         else if(IsKeyPressed(KEY_ENTER)){
             if(strlen(textBuffer) > 0){
-                currentStroke = (Stroke){0};
-                currentStroke.type = BRUSH_TEXT;
-                currentStroke.color = currentBrushColor;
-                currentStroke.thickness = currentBrushThickness;
-                strcpy(currentStroke.text, textBuffer);
+                Stroke *s = &doc->tool.currentStroke;
+                *s = (Stroke){0};
+                s->type = BRUSH_TEXT;
+                s->color = doc->tool.brushColor;
+                s->thickness = doc->tool.brushThickness;
+                strcpy(s->text, textBuffer);
 
-                AddPointToStroke(&currentStroke, textLocation, 1.0f);
-                FinishStroke(&currentStroke, doc);
+                AddPointToStroke(s, textLocation, 1.0f);
+                FinishStroke(s, doc);
             }
             isTyping = false;
             doc->isDrawing = false;
             textBuffer[0] = '\0';
         }
 
-        DrawText(textBuffer, textLocation.x, textLocation.y + pageYOffset, fontSize, currentBrushColor);
+        DrawText(textBuffer, textLocation.x, textLocation.y + pageYOffset, fontSize, doc->tool.brushColor);
 
         //blinking cursor
         if(((int)(GetTime() * 2) %2 == 0)){

@@ -2,31 +2,29 @@
 #include "../include/memory.h"
 #include "../include/doc_management.h"
 
-extern Stroke currentStroke;
-extern Color currentBrushColor;
-extern float currentBrushThickness;
 
 static void FreeHand_OnPress(Document *doc, Vector2 pos, float pressure){
     Layer *activeLayer = &doc->pages[doc->activePage]. layers[doc->pages[doc->activePage].activeLayer];
     if(activeLayer->isVisible){
         doc->isDrawing = true;
-        currentStroke = (Stroke){0};
+        Stroke *s = &doc->tool.currentStroke;
+        *s = (Stroke){0};
 
         int brushId = GetActiveBrush()->id;
 
-        currentStroke.type = brushId;
-        currentStroke.color = currentBrushColor;
-        currentStroke.thickness = currentBrushThickness;
-        currentStroke.color.a = brushId == BRUSH_HIGHLIGHTER ? 150 : 255;
-        AddPointToStroke(&currentStroke, pos, pressure);
+        s->type = brushId;
+        s->color = doc->tool.brushColor;
+        s->thickness = doc->tool.brushThickness;
+        s->color.a = brushId == BRUSH_HIGHLIGHTER ? 150 : 255;
+        AddPointToStroke(s, pos, pressure);
     }
 
 }
 
 static void FreeHand_OnDrag(Document *doc, Vector2 pos, float pressure){
     #ifdef _WIN32
-    if(currentStroke.pointCount > 0){
-        Vector2 lastPoint = currentStroke.points[currentStroke.pointCount - 1].pos;
+    if(doc->tool.currentStroke.pointCount > 0){
+        Vector2 lastPoint = doc->tool.currentStroke.points[doc->tool.currentStroke.pointCount - 1].pos;
         float dist = Vector2Distance(pos, lastPoint);
 
         if((dist * dist) > 4.0f){
@@ -34,7 +32,7 @@ static void FreeHand_OnDrag(Document *doc, Vector2 pos, float pressure){
                 lastPoint.x + (pos.x - lastPoint.x) * 0.75f,
                 lastPoint.y + (pos.y - lastPoint.y) * 0.75f
             };
-            AddPointToStroke(&currentStroke, smoothPoint, pressure);
+            AddPointToStroke(&doc->tool.currentStroke, smoothPoint, pressure);
         }
     }
     #elif defined(__linux__)
@@ -69,7 +67,7 @@ static void FreeHand_OnDrag(Document *doc, Vector2 pos, float pressure){
 
 static void FreeHand_OnRelease(Document *doc, Vector2 pos){
     doc->isDrawing = false;
-    FinishStroke(&currentStroke, doc);
+    FinishStroke(&doc->tool.currentStroke, doc);
 }
 
 Brush CreatePenBrush(void){

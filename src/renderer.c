@@ -9,7 +9,7 @@
 #include <sys/stat.h>
 #define PAGE_GAP 60
 
-extern Stroke currentStroke;
+
 void ManageTileMemory(Document *doc, Camera2D camera){
     //calculating the visibility
     float screenTopWorldY = GetScreenToWorld2D((Vector2){0,0}, camera).y;
@@ -429,7 +429,7 @@ void RenderWorkspace(Document *doc, Settings* settings, Camera2D camera,
     for(int p = startPage; p <= endPage; p++){
         if(p == draggedPage) continue;
         float pageYOffset = p * pageStride;
-        GUIPage(doc, &currentStroke, p, pageYOffset, camera, mouseWorldPos);
+        GUIPage(doc, &doc->tool.currentStroke, p, pageYOffset, camera, mouseWorldPos);
     }
 
     if(draggedPage != -1){
@@ -475,7 +475,7 @@ void RenderUI(Document *doc, Settings* settings, Vector2 mousePos,
         *appState = STATE_MENU;
     }
     if(doc->enableLayers && !settings->showSettings){
-        GUILayerPanel(doc, currentStroke);
+        GUILayerPanel(doc, doc->tool.currentStroke);
     }
     if(settings->showSettings){
         SettingsPage(doc, settings, listeningForBind);

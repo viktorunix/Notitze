@@ -107,6 +107,8 @@ Document* CreateEmptyDocument(){
     doc->enableLayers = false;
     doc->notebookIndex = -1;
 
+    doc->tool.brushColor = BLACK;
+    doc->tool.brushThickness = 3.0f;
     strcpy(doc->documentTitle, "Untitled Note");
 
     return doc;

@@ -11,6 +11,8 @@
 
 
 static NotebookIndex libraryIdx = {0};
+static ContextMenu ctxMenu = {0};
+static const char* ctxOptions[CTX_OPTION_COUNT] = {"Rename", "Delete", "Export"};
 
 static bool showNewModal = false;
 static bool showRenameModal = false;

@@ -246,7 +246,7 @@ bool GUIHeaderDock(Document *doc, Settings *settings, Vector2 mousePos){
 
     for(int i = 0; i < 5; i++){
         Vector2 center = {curX + 20, curY + btnH / 2.0f};
-        if(!settings->showSettings * IsMouseButtonPressed(MOUSE_BUTTON_LEFT)){
+        if(!settings->showSettings && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)){
             if(CheckCollisionPointCircle(mousePos, center, 20.0f)) settings->currentBrushColors[settings->currentBrushColorsIndex] = i;
 
         }

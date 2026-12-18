@@ -2,35 +2,33 @@
 #include "../include/memory.h"
 #include "../include/doc_management.h"
 
-extern Stroke currentStroke;
-extern Color currentBrushColor;
-extern float currentBrushThickness;
-
 static void Shape_OnPress(Document *doc, Vector2 pos, float pressure){
     Layer *activeLayer = &doc->pages[doc->activePage].layers[doc->pages[doc->activePage].activeLayer];
 
     if(activeLayer->isVisible){
         doc->isDrawing = true;
-        currentStroke = (Stroke){0};
-        currentStroke.type = GetActiveBrush()->id;
-        currentStroke.color = currentBrushColor;
-        currentStroke.color.a = 255;
-        currentStroke.thickness = currentBrushThickness;
+        Stroke *s = &doc->tool.currentStroke;
+        *s = (Stroke){0};
+        s->type = GetActiveBrush()->id;
+        s->color = doc->tool.brushColor;
+        s->color.a = 255;
+        s->thickness = doc->tool.brushThickness;
 
-        AddPointToStroke(&currentStroke, pos, 1.0f);
+        AddPointToStroke(s, pos, 1.0f);
     }
 }
 
 static void Shape_OnDrag(Document *doc, Vector2 pos, float pressure){
-    if(currentStroke.pointCount == 1)
-        AddPointToStroke(&currentStroke, pos, 1.0f);
-    else if(currentStroke.pointCount == 2)
-        currentStroke.points[1].pos = pos;
+    Stroke *s = &doc->tool.currentStroke;
+    if(s->pointCount == 1)
+        AddPointToStroke(s, pos, 1.0f);
+    else if(s->pointCount == 2)
+        s->points[1].pos = pos;
 }
 
 static void Shape_OnRelease(Document *doc, Vector2 pos){
     doc->isDrawing = false;
-    FinishStroke(&currentStroke, doc);
+    FinishStroke(&doc->tool.currentStroke, doc);
 }
 
 Brush CreateLineBrush(void){

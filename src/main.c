@@ -2,7 +2,6 @@
 #include <string.h>
 #include <stdio.h>
 #include "include/raylib.h"
-#include "include/raylib.h"
 #include "include/document.h"
 #include "include/memory.h"
 
@@ -20,12 +19,6 @@
 #include "include/memory_arena.h"
 #define SAVE_FILE "test.ntz"
 #define PAGE_GAP 60
-
-
-
-Stroke currentStroke = {0};
-Color currentBrushColor = BLACK;
-float currentBrushThickness = 3.0f;
 
 
 bool UpdateEditorState(Document *doc, Settings *settings, Viewport *vp,
@@ -71,12 +64,12 @@ int *draggedPage, float *dragOffsetY, float *currentPressure, BindState *listeni
         guiClicked = true;
     }
     //updating the active brush
-    currentBrushColor = pallete[settings->selectedColorIndex];
+
     SetActiveBrush(doc->activeBrush);
     settings->currentBrushThicknessIndex = doc->activeBrush;
     settings->currentBrushColorsIndex = doc->activeBrush;
-    currentBrushThickness = settings->currentBrushThicknesses[settings->currentBrushThicknessIndex];
-    currentBrushColor = settings->pallete[settings->currentBrushColors[settings->currentBrushColorsIndex]];
+    doc->tool.brushThickness = settings->currentBrushThicknesses[settings->currentBrushThicknessIndex];
+    doc->tool.brushColor = settings->pallete[settings->currentBrushColors[settings->currentBrushColorsIndex]];
 
 
     //returning to real mouse

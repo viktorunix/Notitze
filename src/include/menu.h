@@ -10,7 +10,7 @@ typedef enum{
     CTX_DELETE,
     CTX_EXPORT,
     CTX_OPTION_COUNT
-} ContexMenuOption;
+} ContextMenuOption;
 
 typedef struct {
     bool isActive;
@@ -18,8 +18,6 @@ typedef struct {
     int targetDocIndex;
     int hoveredOption;
 } ContextMenu;
-static ContextMenu ctxMenu = {0};
-static const char* ctxOptions[CTX_OPTION_COUNT] = {"Rename", "Delete", "Export"};
 void InitMainMenu(void);
 bool UpdateDrawMainMenu(Document *doc);
 
