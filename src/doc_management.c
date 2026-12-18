@@ -50,19 +50,10 @@ void FinishStroke(Stroke *currentStroke, Document *doc){
 
         StrokeAABB bounds = CalculateStrokeAABB(currentStroke);
 
-        // Calculam indicii tile-urilor la scara logica (TILE_SIZE normal)
-        int startCol = (int)floor((bounds.minX * doc->renderScale) / TILE_SIZE);
-        int endCol   = (int)floor((bounds.maxX * doc->renderScale) / TILE_SIZE);
-        int startRow = (int)floor((bounds.minY * doc->renderScale) / TILE_SIZE);
-        int endRow   = (int)floor((bounds.maxY * doc->renderScale) / TILE_SIZE);
 
-        if (startCol < 0) startCol = 0;
-        if (startRow < 0) startRow = 0;
-        if (endCol >= activeLayer->gridCols) endCol = activeLayer->gridCols - 1;
-        if (endRow >= activeLayer->gridRows) endRow = activeLayer->gridRows - 1;
-
-        for (int row = startRow; row <= endRow; row++) {
-            for (int col = startCol; col <= endCol; col++) {
+        TileRange tr = GetTileRange(bounds, doc->renderScale, activeLayer->gridCols, activeLayer->gridRows);
+        for (int row = tr.startRow; row <= tr.endRow; row++) {
+            for (int col = tr.startCol; col <= tr.endCol; col++) {
                 int tileIndex = (row * activeLayer->gridCols) + col;
                 Tile *tile = &activeLayer->tiles[tileIndex];
 

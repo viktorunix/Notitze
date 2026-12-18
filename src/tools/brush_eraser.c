@@ -99,17 +99,9 @@ static void Eraser_OnDrag(Document *doc, Vector2 pos, float pressure) {
                     if (hit) {
                         StrokeAABB bounds = CalculateStrokeAABB(s);
 
-                        int rStartCol = (int)floor((bounds.minX * doc->renderScale) / TILE_SIZE);
-                        int rEndCol   = (int)floor((bounds.maxX * doc->renderScale) / TILE_SIZE);
-                        int rStartRow = (int)floor((bounds.minY * doc->renderScale) / TILE_SIZE);
-                        int rEndRow   = (int)floor((bounds.maxY * doc->renderScale) / TILE_SIZE);
-
-                        if (rStartCol < 0) rStartCol = 0; if (rStartRow < 0) rStartRow = 0;
-                        if (rEndCol >= activeLayer->gridCols) rEndCol = activeLayer->gridCols - 1;
-                        if (rEndRow >= activeLayer->gridRows) rEndRow = activeLayer->gridRows - 1;
-
-                        for(int rbRow = rStartRow; rbRow <= rEndRow; rbRow++){
-                            for(int rbCol = rStartCol; rbCol <= rEndCol; rbCol++){
+                        TileRange tr = GetTileRange(bounds,doc->renderScale, activeLayer->gridCols, activeLayer->gridRows);
+                        for(int rbRow = tr.startRow; rbRow <= tr.endRow; rbRow++){
+                            for(int rbCol = tr.startCol; rbCol <= tr.endCol; rbCol++){
                                 int dirtyIdx = (rbRow * activeLayer->gridCols) + rbCol;
                                 dirtyTiles[dirtyIdx] = true;
                                 needsRebake = true;
