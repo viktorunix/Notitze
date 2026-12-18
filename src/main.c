@@ -235,7 +235,14 @@ int main(void){
         EndDrawing();
     }
     SaveSettings(settings);
+    ClearCommandHistory();
+    UnloadTexture(doc->brushTex);
+    UnloadTexture(doc->pencilTex);
     FreeDocument(doc);
+    free(doc);
+    free(settings.pallete);
+    free(settings.currentBrushThicknesses);
+    free(settings.currentBrushColors);
     FreeArena(&activeStrokeArena);
     CloseWindow();
 

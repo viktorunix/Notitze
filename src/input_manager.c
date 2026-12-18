@@ -1,6 +1,7 @@
 #include "include/input_manager.h"
 #include "include/brush_system.h"
 #include "include/doc_management.h"
+#include "include/raylib.h"
 #include "include/raymath.h"
 #include "include/tablet_support.h"
 #include "include/command_system.h"
@@ -48,11 +49,13 @@ void PollInputState(InputState *state, Settings *settings, Camera2D camera, bool
         if(state->scrollDelta < 0) state->pressed[ACTION_ZOOM_OUT] = true;
     }
     if (IsKeyDown(KEY_LEFT_CONTROL) && IsKeyPressed(KEY_Z)) {
-        state->pressed[ACTION_UNDO] = true;
+        if(IsKeyDown(KEY_LEFT_SHIFT)){
+            state->pressed[ACTION_REDO] = true;
+        } else {
+            state->pressed[ACTION_UNDO] = true;
+        }
     }
-    if (IsKeyDown(KEY_LEFT_CONTROL) && IsKeyDown(KEY_LEFT_SHIFT) && IsKeyPressed(KEY_Z)) {
-        state->pressed[ACTION_REDO] = true;
-    }
+
 
 }
 void ProcessInputs(Document *doc, Viewport* vp, InputState* state, int* draggedPage, float* dragOffsetY){
@@ -87,6 +90,9 @@ void ProcessInputs(Document *doc, Viewport* vp, InputState* state, int* draggedP
     }
     if(state->pressed[ACTION_UNDO]){
         UndoCommand(doc);
+    }
+    if(state->pressed[ACTION_REDO]){
+        RedoCommand(doc);
     }
 
     if(*draggedPage != -1){

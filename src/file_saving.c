@@ -1,4 +1,5 @@
 #include "include/file_saving.h"
+#include "include/command_system.h"
 #include "include/raylib.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -80,6 +81,7 @@ void SaveDocumentBinary(const char *filename, Document *doc){
 }
 
 bool LoadDocumentBinary(const char *filename, Document *doc){
+    ClearCommandHistory();
     int totalLayers = 0;
     FILE *file = fopen(filename, "rb");
     if(!file) return false;

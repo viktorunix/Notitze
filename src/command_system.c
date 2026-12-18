@@ -13,20 +13,54 @@
 static Command undoStack[MAX_UNDO];
 static int undoTop = 0;
 
+static Command redoStack[MAX_UNDO];
+static int redoTop = 0;
+
+static void ClearRedoStack(void){
+    for(int i = 0; i < redoTop; i++){
+        if(redoStack[i].type == CMD_DRAW_STROKE && redoStack[i].strokeData.points){
+            free(redoStack[i].strokeData.points);
+        }
+    }
+    redoTop = 0;
+}
+void ClearCommandHistory(void){
+    for(int i = 0; i < undoTop; i++){
+        if(undoStack[i].type == CMD_ERASE_STROKE && undoStack[i].strokeData.points){
+            free(undoStack[i].strokeData.points);
+        }
+    }
+    undoTop = 0;
+    ClearRedoStack();
+}
 void InitCommandSystem(void){
     undoTop= 0;
+    redoTop = 0;
 }
-
-void PushDrawCommand(int page, int layer, Stroke *stroke){
+static void PushUndoInternal(Command cmd){
     if(undoTop >= MAX_UNDO){
-        // Curățăm memoria dacă o comandă ERASE iese din stivă
         if(undoStack[0].type == CMD_ERASE_STROKE && undoStack[0].strokeData.points){
             free(undoStack[0].strokeData.points);
         }
-        for(int i = 0; i <MAX_UNDO - 1; i++)
-            undoStack[i] = undoStack[i+1];
+        for(int i = 0; i < MAX_UNDO - 1; i++){
+            undoStack[i] = undoStack[i + 1];
+        }
         undoTop--;
     }
+    undoStack[undoTop++] = cmd;
+}
+static void PushRedoInternal(Command cmd) {
+    if (redoTop >= MAX_UNDO) {
+        if (redoStack[0].type == CMD_DRAW_STROKE && redoStack[0].strokeData.points) {
+            free(redoStack[0].strokeData.points);
+        }
+        for (int i = 0; i < MAX_UNDO - 1; i++) redoStack[i] = redoStack[i + 1];
+        redoTop--;
+    }
+    redoStack[redoTop++] = cmd;
+}
+void PushDrawCommand(int page, int layer, Stroke *stroke){
+    ClearRedoStack();
 
     Command cmd = {0};
     cmd.type = CMD_DRAW_STROKE;
@@ -35,19 +69,11 @@ void PushDrawCommand(int page, int layer, Stroke *stroke){
 
     cmd.strokeData = *stroke;
 
-    undoStack[undoTop++] = cmd;
+    PushUndoInternal(cmd);
 }
 
 void PushEraseCommand(int page, int layer, Stroke *stroke, int index){
-    if (undoTop >= MAX_UNDO) {
-        if(undoStack[0].type == CMD_ERASE_STROKE && undoStack[0].strokeData.points){
-            free(undoStack[0].strokeData.points);
-        }
-
-        for(int i = 0; i < MAX_UNDO - 1; i++)
-            undoStack[i] = undoStack[i+1];
-        undoTop--;
-    }
+    ClearRedoStack();
     Command cmd = {0};
     cmd.type = CMD_ERASE_STROKE;
     cmd.pageIndex = page;
@@ -56,107 +82,93 @@ void PushEraseCommand(int page, int layer, Stroke *stroke, int index){
 
     cmd.strokeData = *stroke;
 
-    undoStack[undoTop++] = cmd;
+    PushUndoInternal(cmd);
 }
+static void RebakeStrokeTiles(Document *doc, Layer *layer, Stroke *stroke){
+    if(!layer->tiles ) return;
+    StrokeAABB bounds = CalculateStrokeAABB(stroke);
+    TileRange tr = GetTileRange(bounds, doc->renderScale, layer->gridCols, layer->gridRows);
+    for(int row = tr.startRow; row <= tr.endRow; row++){
+        for(int col = tr.startCol; col <= tr.endCol; col++){
+            BakeTile(doc,layer,col,row);
+        }
+    }
+}
+static void RegisterStrokeInTiles(Document *doc, Layer *layer, int strokeIdx){
+    if(!layer->tiles) return;
+    StrokeAABB bounds = CalculateStrokeAABB(&layer->strokes[strokeIdx]);
+    TileRange tr = GetTileRange(bounds, doc->renderScale, layer->gridCols, layer->gridRows);
+    for(int row = tr.startRow; row <= tr.endRow; row++){
+        for(int col = tr.startCol; col <=tr.endCol; col++){
+            AddStrokeToTile(&layer->tiles[(row * layer->gridCols) + col], strokeIdx);
+            BakeTile(doc, layer, col, row);
+        }
+    }
+}
+void UndoCommand(Document *doc) {
+    if (undoTop <= 0) return;
 
-void UndoCommand(Document *doc){
-    if(undoTop <= 0 ) return;
-
-    undoTop--;
-    Command cmd = undoStack[undoTop];
-
-    if(cmd.pageIndex >= doc->pageCount) return;
+    Command cmd = undoStack[--undoTop];
+    if (cmd.pageIndex >= doc->pageCount) return;
     Page *page = &doc->pages[cmd.pageIndex];
-    if(cmd.layerIndex >= page->layerCount) return;
+    if (cmd.layerIndex >= page->layerCount) return;
     Layer *layer = &page->layers[cmd.layerIndex];
 
-    if(cmd.type == CMD_DRAW_STROKE){
-        if (layer->strokeCount <= 0) return; // Siguranță maximă
+    if (cmd.type == CMD_DRAW_STROKE) {
+        if (layer->strokeCount <= 0) return;
+        int removedIdx = layer->strokeCount - 1;
+        cmd.strokeData = layer->strokes[removedIdx];
 
-        int removedIndex = layer->strokeCount - 1;
-        StrokePoint *pointsToFree = layer->strokes[removedIndex].points;
-
-        if(layer->tiles != NULL){
-            int totalTiles = layer->gridCols * layer->gridRows;
-
-            for (int t = 0; t < totalTiles; t++) {
-                Tile *tile = &layer->tiles[t];
-                if (!tile->isAllocated) continue;
-
-                int keepCount = 0;
-                bool needsRebake = false;
-
-                for(int k = 0; k < tile->strokeCount; k++) {
-                    if(tile->strokeIndices[k] != removedIndex) {
-                        tile->strokeIndices[keepCount++] = tile->strokeIndices[k];
-                    } else {
-                        needsRebake = true;
-                    }
-                }
-                tile->strokeCount = keepCount;
-
-
-                if (needsRebake) {
-                    int col = t % layer->gridCols;
-                    int row = t / layer->gridCols;
-
-                    BakeTile(doc, layer, col, row);
-                }
-            }
-        }
-
-        layer->strokeCount--;
-
-        if(pointsToFree) free(pointsToFree);
+        RemoveStrokeFromLayer(layer, removedIdx);
+        RebakeStrokeTiles(doc, layer, &cmd.strokeData);
+        PushRedoInternal(cmd);
     }
-    else if(cmd.type == CMD_ERASE_STROKE){
-        if(layer->strokeCount >= layer->capacity){
+    else if (cmd.type == CMD_ERASE_STROKE) {
+        if (layer->strokeCount >= layer->capacity) {
             layer->capacity = layer->capacity == 0 ? 32 : layer->capacity * 2;
-            layer->strokes = (Stroke*)realloc(layer->strokes, layer->capacity * sizeof(Stroke));
+            layer->strokes = (Stroke *)realloc(layer->strokes, layer->capacity * sizeof(Stroke));
         }
-
-        for(int i = layer->strokeCount; i > cmd.strokeIndex; i--){
+        for (int i = layer->strokeCount; i > cmd.strokeIndex; i--) {
             layer->strokes[i] = layer->strokes[i - 1];
         }
         layer->strokes[cmd.strokeIndex] = cmd.strokeData;
         layer->strokeCount++;
 
-        if(layer->tiles != NULL){
+        if (layer->tiles) {
             int totalTiles = layer->gridCols * layer->gridRows;
-
-            for(int t = 0; t < totalTiles; t++){
+            for (int t = 0; t < totalTiles; t++) {
                 Tile *tile = &layer->tiles[t];
-                for(int i = 0; i < tile->strokeCount; i++){
-                    if(tile->strokeIndices[i] >= cmd.strokeIndex)
-                        tile->strokeIndices[i]++;
+                for (int i = 0; i < tile->strokeCount; i++) {
+                    if (tile->strokeIndices[i] >= cmd.strokeIndex) tile->strokeIndices[i]++;
                 }
             }
         }
 
-        StrokeAABB bounds = CalculateStrokeAABB(&layer->strokes[cmd.strokeIndex]);
-        TileRange tr = GetTileRange(bounds, doc->renderScale, layer->gridCols, layer->gridRows);
-        for(int row = tr.startRow; row <=tr.endRow; row++){
-            for( int col = tr.startCol; col <=tr.endCol; col++){
-                int tileIndex = (row * layer->gridCols) + col;
-                AddStrokeToTile(&layer->tiles[tileIndex], cmd.strokeIndex);
-            }
-        }
+        RegisterStrokeInTiles(doc, layer, cmd.strokeIndex);
+        PushRedoInternal(cmd);
+    }
+}
 
-        if(layer->tiles != NULL){
-            for (int row = tr.startRow; row <= tr.endRow; row++) {
-                for (int col = tr.startCol; col <= tr.endCol; col++) {
-                    int tileIndex = (row * layer->gridCols) + col;
-                    Tile *tile = &layer->tiles[tileIndex];
+void RedoCommand(Document *doc) {
+    if (redoTop <= 0) return;
 
-                    if (!tile->isAllocated) {
-                        tile->texture = LoadRenderTexture2DOnly(TILE_SIZE * 2, TILE_SIZE * 2);
-                        SetTextureFilter(tile->texture.texture, TEXTURE_FILTER_BILINEAR);
-                        tile->isAllocated = true;
-                    }
+    Command cmd = redoStack[--redoTop];
+    if (cmd.pageIndex >= doc->pageCount) return;
+    Page *page = &doc->pages[cmd.pageIndex];
+    if (cmd.layerIndex >= page->layerCount) return;
+    Layer *layer = &page->layers[cmd.layerIndex];
 
-                    BakeTile(doc, layer, col, row);
-                }
-            }
-        }
+    if (cmd.type == CMD_DRAW_STROKE) {
+        AddStrokeToLayer(layer, cmd.strokeData);
+        RegisterStrokeInTiles(doc, layer, layer->strokeCount - 1);
+        PushUndoInternal(cmd);
+    }
+    else if (cmd.type == CMD_ERASE_STROKE) {
+        if (cmd.strokeIndex < 0 || cmd.strokeIndex >= layer->strokeCount) return;
+        cmd.strokeData = layer->strokes[cmd.strokeIndex];
+
+        RemoveStrokeFromLayer(layer, cmd.strokeIndex);
+        RebakeStrokeTiles(doc, layer, &cmd.strokeData);
+        PushUndoInternal(cmd);
     }
 }

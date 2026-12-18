@@ -1,4 +1,5 @@
 #include "include/menu.h"
+#include "include/command_system.h"
 #include "include/gui.h"
 #include "include/raylib.h"
 #include "include/file_saving.h"
@@ -214,6 +215,7 @@ bool UpdateDrawMainMenu(Document *doc){
             Texture2D tempPencil = doc->pencilTex;
 
             FreeDocument(doc);
+            ClearCommandHistory();
             Document *tempDoc = CreateEmptyDocument();
             *doc = *tempDoc;
 
