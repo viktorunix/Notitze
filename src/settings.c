@@ -101,7 +101,7 @@ void SettingsPage(Document *doc,Settings *settings, BindState *listeningForBind)
     }
     DrawText("Engine", boxX + 50, boxY + 245, 25, WHITE);
     int engineY = boxY + 285;
-    
+
     engineY +=50;
     if(GUIButton((Rectangle){col1X, engineY, 180, 40}, doc->pressureEnabled ? "Pressure: ON" : "Pressure: OFF", doc->pressureEnabled)){
         doc->pressureEnabled = !doc->pressureEnabled;
@@ -163,7 +163,7 @@ void SettingsPage(Document *doc,Settings *settings, BindState *listeningForBind)
         doc->enableLayers = !doc->enableLayers;
     #undef DRAW_BIND_ROW
 
-    
+
 }
 void SaveSettings(Settings settings){
     FILE *file = fopen("settings.stz", "wb");
@@ -185,21 +185,21 @@ bool LoadSettings(Settings *settings){
 
     char magic[6];
 
-    size_t bytes_read;
-    bytes_read = fread(magic, sizeof(char), 6, file);
-    if(strstr(magic, "NTZSTZ" )== NULL){
+
+    if(fread(magic, sizeof(char), 6, file) != 6 || memcmp(magic, "NTZSTZ", 6)){
         fclose(file);
         return false;
     }
 
-    bytes_read = fread(&settings->binds, sizeof(Keybinds), 1, file);
+    fread(&settings->binds, sizeof(Keybinds), 1, file);
     //printf("daaa\n");
-    bytes_read = fread(&settings->showSettings, sizeof(bool), 1, file);
-    bytes_read = fread(&settings->selectedColorIndex, sizeof(int), 1, file);
-    bytes_read = fread(&settings->currentBrushThickness, sizeof(float),1, file);
+    fread(&settings->showSettings, sizeof(bool), 1, file);
+    fread(&settings->selectedColorIndex, sizeof(int), 1, file);
+    fread(&settings->currentBrushThickness, sizeof(float),1, file);
     printf("daaa\n");
-    settings->pallete = (Color *)malloc(5 * sizeof(Color));
-    bytes_read = fread(settings->pallete, sizeof(Color), 5, file);
+    if(!settings->pallete)
+        settings->pallete = (Color *)malloc(5 * sizeof(Color));
+    fread(settings->pallete, sizeof(Color), 5, file);
     printf("daaa\n");
 
     printf("%c\n", settings->pallete[2].a);
@@ -280,12 +280,12 @@ bool GUIHeaderDock(Document *doc, Settings *settings, Vector2 mousePos){
     }
     curX += 100 + gap;
     if(GUIButton((Rectangle){curX, curY, 100, btnH}, "Exp PNG", false)){
-        const char *filepath = ShowExportPNGDialog(); 
+        const char *filepath = ShowExportPNGDialog();
         if (filepath != NULL) {
-            EndDrawing(); 
+            EndDrawing();
             ExportPageToPNG(doc, doc->activePage, filepath);
-            BeginDrawing(); 
-            ClearBackground(DARKGRAY); 
+            BeginDrawing();
+            ClearBackground(DARKGRAY);
         }
     }
     curX += 100 + gap;

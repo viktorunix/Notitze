@@ -68,36 +68,7 @@ void FinishStroke(Stroke *currentStroke, Document *doc){
 
                 int newStrokeIndex = activeLayer->strokeCount - 1;
                 AddStrokeToTile(tile, newStrokeIndex);
-
-                if (!tile->isAllocated) {
-                    tile->texture = LoadRenderTexture2DOnly(TILE_SIZE * 2, TILE_SIZE * 2);
-                    SetTextureFilter(tile->texture.texture, TEXTURE_FILTER_BILINEAR);
-                    tile->isAllocated = true;
-
-                    BeginTextureMode(tile->texture);
-                    ClearBackground(BLANK);
-                    EndTextureMode();
-                }
-
-                BeginTextureMode(tile->texture);
-
-                Camera2D tileCam = {0};
-                // Offset dublu pt spatiul 1024
-                tileCam.offset = (Vector2){ -(float)(col * TILE_SIZE * 2.0f), -(float)(row * TILE_SIZE * 2.0f) };
-                tileCam.zoom = doc->renderScale * 2.0f; // Fara *2.0f aici
-
-                BeginMode2D(tileCam);
-                BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
-
-                // Randam incremental doar linia curenta pe tile-ul corespunzator
-                RenderStroke(*doc, currentStroke, 0);
-
-                EndBlendMode();
-                EndMode2D();
-                EndTextureMode();
-                printf("Baked tile (%d,%d): fbo=%u tex=%u strokes=%d points=%d\n",
-                       col, row, tile->texture.id, tile->texture.texture.id,
-                       tile->strokeCount, currentStroke->pointCount);
+                BakeStrokeToTile(doc, tile, currentStroke, col, row);
 
             }
         }

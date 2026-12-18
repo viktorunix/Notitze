@@ -31,7 +31,7 @@ void PushDrawCommand(int page, int layer, Stroke *stroke){
     cmd.type = CMD_DRAW_STROKE;
     cmd.pageIndex = page;
     cmd.layerIndex = layer;
-    
+
     cmd.strokeData = *stroke;
 
     undoStack[undoTop++] = cmd;
@@ -42,7 +42,7 @@ void PushEraseCommand(int page, int layer, Stroke *stroke, int index){
         if(undoStack[0].type == CMD_ERASE_STROKE && undoStack[0].strokeData.points){
             free(undoStack[0].strokeData.points);
         }
-        
+
         for(int i = 0; i < MAX_UNDO - 1; i++)
             undoStack[i] = undoStack[i+1];
         undoTop--;
@@ -52,7 +52,7 @@ void PushEraseCommand(int page, int layer, Stroke *stroke, int index){
     cmd.pageIndex = page;
     cmd.layerIndex = layer;
     cmd.strokeIndex = index;
-    
+
     cmd.strokeData = *stroke;
 
     undoStack[undoTop++] = cmd;
@@ -77,7 +77,7 @@ void UndoCommand(Document *doc){
 
         if(layer->tiles != NULL){
             int totalTiles = layer->gridCols * layer->gridRows;
-            
+
             for (int t = 0; t < totalTiles; t++) {
                 Tile *tile = &layer->tiles[t];
                 if (!tile->isAllocated) continue;
@@ -94,35 +94,18 @@ void UndoCommand(Document *doc){
                 }
                 tile->strokeCount = keepCount;
 
-               
+
                 if (needsRebake) {
                     int col = t % layer->gridCols;
                     int row = t / layer->gridCols;
 
-                    BeginTextureMode(tile->texture);
-                    ClearBackground(BLANK); 
-
-                    Camera2D tileCam = {0};
-                    tileCam.offset = (Vector2){ -(float)(col * TILE_SIZE * 2.0f), -(float)(row * TILE_SIZE * 2.0f) };
-                    tileCam.zoom = doc->renderScale * 2.0f;
-
-                    BeginMode2D(tileCam);
-                    BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
-
-                    for (int idx = 0; idx < tile->strokeCount; idx++) {
-                        int sIdx = tile->strokeIndices[idx];
-                        RenderStroke(*doc, &layer->strokes[sIdx], 0);
-                    }
-
-                    EndBlendMode();
-                    EndMode2D();
-                    EndTextureMode();
+                    BakeTile(doc, layer, col, row);
                 }
             }
         }
-        
+
         layer->strokeCount--;
-        
+
         if(pointsToFree) free(pointsToFree);
     }
     else if(cmd.type == CMD_ERASE_STROKE){
@@ -148,7 +131,7 @@ void UndoCommand(Document *doc){
                 }
             }
         }
-        
+
         StrokeAABB bounds = CalculateStrokeAABB(&layer->strokes[cmd.strokeIndex]);
         int startCol = (int)floor((bounds.minX * doc->renderScale) / TILE_SIZE);
         int endCol = (int)floor((bounds.maxX * doc->renderScale) / TILE_SIZE);
@@ -166,7 +149,7 @@ void UndoCommand(Document *doc){
                 AddStrokeToTile(&layer->tiles[tileIndex], cmd.strokeIndex);
             }
         }
-        
+
         if(layer->tiles != NULL){
             for (int row = startRow; row <= endRow; row++) {
                 for (int col = startCol; col <= endCol; col++) {
@@ -179,24 +162,7 @@ void UndoCommand(Document *doc){
                         tile->isAllocated = true;
                     }
 
-                    BeginTextureMode(tile->texture);
-                    ClearBackground(BLANK);
-
-                    Camera2D tileCam = {0};
-                    tileCam.offset = (Vector2){ -(float)(col * TILE_SIZE * 2.0f), -(float)(row * TILE_SIZE * 2.0f) };
-                    tileCam.zoom = doc->renderScale * 2.0f;
-
-                    BeginMode2D(tileCam);
-                    BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
-
-                    for(int idx = 0; idx < tile->strokeCount; idx++) {
-                        int sIdx = tile->strokeIndices[idx];
-                        RenderStroke(*doc, &layer->strokes[sIdx], 0);
-                    }
-
-                    EndBlendMode();
-                    EndMode2D();
-                    EndTextureMode();
+                    BakeTile(doc, layer, col, row);
                 }
             }
         }

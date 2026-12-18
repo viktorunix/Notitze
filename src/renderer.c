@@ -1,6 +1,7 @@
 #include "include/renderer.h"
 #include "include/document.h"
 #include "include/file_saving.h"
+#include "include/memory.h"
 #include "include/raylib.h"
 #include "include/raymath.h"
 #include "include/gui.h"
@@ -40,32 +41,9 @@ void ManageTileMemory(Document *doc, Camera2D camera){
                     }
                 } else {
                     if(!tile->isAllocated && tile->strokeCount > 0) {
-                        if(bakedThisFrame >= MAX_BAKES_PER_FRAME) continue;
-                        tile->texture = LoadRenderTexture2DOnly(TILE_SIZE * 2, TILE_SIZE * 2);
-                        SetTextureFilter(tile->texture.texture, TEXTURE_FILTER_BILINEAR);
-                        tile->isAllocated = true;
-
-                        BeginTextureMode(tile->texture);
-                        ClearBackground(BLANK);
-
-                        int col = t % layer->gridCols;
-                        int row = t / layer->gridCols;
-
-                        Camera2D tileCam = {0};
-                        tileCam.offset = (Vector2){ -(float)(col * TILE_SIZE * 2.0f), -(float)(row * TILE_SIZE * 2.0f)};
-                        tileCam.zoom = doc->renderScale * 2.0f;
-
-                        BeginMode2D(tileCam);
-                        BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
-
-                        for(int idx = 0; idx < tile->strokeCount; idx++){
-                            int sIdx = tile->strokeIndices[idx];
-                            RenderStroke(*doc, &layer->strokes[sIdx], 0);
-                        }
-                        EndBlendMode();
-                        EndMode2D();
-                        EndTextureMode();
+                        BakeTile(doc, layer, t% layer->gridCols, t/ layer->gridCols);
                         bakedThisFrame++;
+
                     }
 
                     if(tile->isAllocated && tile->strokeCount == 0){
@@ -187,7 +165,7 @@ static void DrawTile(Tile *tile, int col, int row, float logicalTileSize, float 
     Rectangle source = {0, srcY, srcW, -srcH};
 
     DrawTexturePro(tile->texture.texture, source, destination, (Vector2){0,0}, 0.0f, WHITE);
-    
+
 }
 void BeginPageClipping(float pageWidth, float pageHeight, float pageYOffset, Camera2D camera){
     Vector2 tl = GetWorldToScreen2D((Vector2){0.0f, pageYOffset}, camera);
@@ -240,7 +218,7 @@ void GUILayerPanel(Document *doc, Stroke currentStroke){
     Page *aPage = &doc->pages[doc->activePage];
     int pW = 300;
     int pH = 60 + (aPage->layerCount * 125) + (aPage->layerCount > 1 ? 50 : 0);
-    int pX = GetScreenWidth() - pW - 20;
+    int pX = 1400 - pW - 20;
     int pY = barY + barHeight + 20;
 
     DrawRectangleRounded((Rectangle){pX + 5, pY + 5, pW, pH}, 0.1f, 10, (Color){0,0,0,100});
@@ -292,16 +270,11 @@ void GUILayerPanel(Document *doc, Stroke currentStroke){
         if(doc->isDrawing && doc->activePage >= 0 && l == aPage->activeLayer){
             BeginScissorMode(thumbRec.x, thumbRec.y, thumbRec.width, thumbRec.height);
             Camera2D thumbCam = {0};
-            thumbCam.target = (Vector2){0,0};
+            //thumbCam.target = (Vector2){0,0};
             thumbCam.offset = (Vector2){thumbRec.x, thumbRec.y};
             thumbCam.zoom = thumbRec.width / doc->pageWidth;
             BeginMode2D(thumbCam);
-    
-            for(int i = 0 ; i < layer->strokeCount; i++)
-                RenderStroke(*doc, &layer->strokes[i], 0);
-            
-            if(doc->isDrawing && doc->activePage >= 0 && l == aPage->activeLayer)
-                RenderStroke(*doc, &currentStroke, 0);
+            RenderStroke(*doc, &currentStroke, 0);
             EndMode2D();
             EndScissorMode();
         }
@@ -327,6 +300,7 @@ void RebakeAllLayers(Document *doc) {
                 int oldTotal = layer->gridCols * layer->gridRows;
                 for(int i = 0; i < oldTotal; i++){
                     if(layer->tiles[i].isAllocated) UnloadRenderTexture(layer->tiles[i].texture);
+                    if(layer->tiles[i].strokeIndices) free(layer->tiles[i].strokeIndices);
                 }
                 free(layer->tiles);
             }
@@ -354,31 +328,7 @@ void RebakeAllLayers(Document *doc) {
                     for (int col = startCol; col <= endCol; col++) {
                         int tileIndex = (row * layer->gridCols) + col;
                         Tile *tile = &layer->tiles[tileIndex];
-
                         AddStrokeToTile(tile, s);
-                        if (!tile->isAllocated) {
-                            tile->texture = LoadRenderTexture2DOnly(TILE_SIZE * 2, TILE_SIZE * 2);
-                            SetTextureFilter(tile->texture.texture, TEXTURE_FILTER_BILINEAR);
-                            tile->isAllocated = true;
-
-                            BeginTextureMode(tile->texture);
-                            ClearBackground(BLANK);
-                            EndTextureMode();
-                        }
-
-                        BeginTextureMode(tile->texture);
-                        Camera2D tileCam = {0};
-                        tileCam.offset = (Vector2){ -(float)(col * TILE_SIZE * 2.0f), -(float)(row * TILE_SIZE * 2.0f) };
-                        tileCam.zoom = doc->renderScale * 2.0f;
-
-                        BeginMode2D(tileCam);
-                        BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
-                        
-                        RenderStroke(*doc, currentStroke, 0);
-                        
-                        EndBlendMode();
-                        EndMode2D();
-                        EndTextureMode();
                     }
                 }
             }
@@ -391,13 +341,13 @@ void GUIPage(Document *doc, Stroke *currentStroke, int p, int pageYOffset, Camer
     DrawPageBackground(doc, doc->pattern, pageYOffset);
 
     BeginPageClipping(doc->pageWidth, doc->pageHeight, pageYOffset, camera);
-    
+
     Page *page = &doc->pages[p];
- 
+
     for(int l = 0; l < page->layerCount; l++) {
         Layer *layer = &page->layers[l];
         if(!layer->isVisible) continue;
-        
+
         if(layer->tiles != NULL) {
             BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
 
@@ -414,7 +364,7 @@ void GUIPage(Document *doc, Stroke *currentStroke, int p, int pageYOffset, Camer
                 }
             }
             EndBlendMode();
-        } 
+        }
 
         if(doc->isDrawing && p == doc->activePage && l == page->activeLayer){
             BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
@@ -474,7 +424,7 @@ void RenderWorkspace(Document *doc, Settings* settings, Camera2D camera,
     BeginMode2D(camera);
     float screenTopWorldY = GetScreenToWorld2D((Vector2){0,0}, camera).y;
     float screenBottomWorldY = GetScreenToWorld2D((Vector2){0, GetScreenHeight()}, camera).y;
-    
+
     float pageStride = doc->pageHeight + PAGE_GAP;
     int startPage = (int)floor(screenTopWorldY/pageStride);
     int endPage = (int)floor(screenBottomWorldY/pageStride);
@@ -569,7 +519,7 @@ void ExportPageToPNG(Document *doc, int pageIndex, const char *filepath){
                 }
             }
             EndBlendMode();
-        } 
+        }
     }
     EndTextureMode();
 
@@ -579,4 +529,52 @@ void ExportPageToPNG(Document *doc, int pageIndex, const char *filepath){
 
     UnloadImage(img);
     UnloadRenderTexture(exportTex);
+}
+
+static void EnsureTileAllocated(Tile *tile){
+    if(!tile->isAllocated){
+        tile->texture = LoadRenderTexture2DOnly(TILE_SIZE * 2, TILE_SIZE * 2);
+        SetTextureFilter(tile->texture.texture, TEXTURE_FILTER_BILINEAR);
+        tile->isAllocated = true;
+
+        BeginTextureMode(tile->texture);
+        ClearBackground(BLANK);
+        EndTextureMode();
+    }
+}
+
+void BakeTile(Document *doc, Layer *layer, int col, int row){
+    Tile *tile = &layer->tiles[(row * layer->gridCols) + col];
+    EnsureTileAllocated(tile);
+
+    BeginTextureMode(tile->texture);
+    ClearBackground(BLANK);
+
+    Camera2D tileCam = {0};
+    tileCam.offset = (Vector2){-(float)(col * TILE_SIZE * 2.0f), -(float)(row * TILE_SIZE * 2.0f)};
+    tileCam.zoom = doc->renderScale * 2.0f;
+
+    BeginMode2D(tileCam);
+    BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
+    for(int idx = 0; idx < tile->strokeCount; idx++){
+        RenderStroke(*doc, &layer->strokes[tile->strokeIndices[idx]], 0);
+    }
+    EndBlendMode();
+    EndMode2D();
+    EndTextureMode();
+}
+
+void BakeStrokeToTile(Document *doc, Tile *tile, Stroke *stroke, int col, int row){
+    EnsureTileAllocated(tile);
+    BeginTextureMode(tile->texture);
+    Camera2D tileCam = {0};
+    tileCam.offset = (Vector2){-(float)(col * TILE_SIZE * 2.0f), -(float)(row * TILE_SIZE * 2.0f )};
+    tileCam.zoom = doc->renderScale * 2.0f;
+
+    BeginMode2D(tileCam);
+    BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
+    RenderStroke(*doc, stroke, 0);
+    EndBlendMode();
+    EndMode2D();
+    EndTextureMode();
 }

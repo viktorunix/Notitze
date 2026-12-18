@@ -203,7 +203,7 @@ bool LoadDocumentBinary(const char *filename, Document *doc){
     RebakeAllLayers(doc);
 
     doc->activePage = 0;
-    fclose(file);
+    //fclose(file);
     return true;
 }
 

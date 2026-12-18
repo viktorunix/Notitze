@@ -31,7 +31,7 @@ void InitMainMenu(void){
 }
 
 bool UpdateDrawMainMenu(Document *doc){
-    
+
     ClearBackground((Color){30,30,35,255});
 
     // Constantele meniului contextual mutate aici, accesibile peste tot în funcție
@@ -54,7 +54,7 @@ bool UpdateDrawMainMenu(Document *doc){
         if (CheckCollisionPointRec(mousePos, menuBounds)) {
             ctxMenu.hoveredOption = (mousePos.y - menuBounds.y) / itemHeight;
         }
-        
+
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)){
             if(ctxMenu.hoveredOption != CTX_NONE) {
                 ignoreNextClick = true;
@@ -74,25 +74,25 @@ bool UpdateDrawMainMenu(Document *doc){
                             libraryIdx.entries[j] = libraryIdx.entries[j+1];
                         }
                         libraryIdx.count--;
-                        
+
                         break;
                     case CTX_EXPORT:
                         printf("exporting the file %d\n", ctxMenu.targetDocIndex);
                         const char *exportPath = ShowSaveFileDialog();
-                        
+
                         if (exportPath != NULL && strlen(exportPath) > 0) {
-                            
+
                             Document *exportDoc = CreateEmptyDocument();
                             LoadFromNotebook("Library.ntzbook", ctxMenu.targetDocIndex, exportDoc);
 
                             SaveDocumentBinary(exportPath, exportDoc);
-                            
+
 
                             FreeDocument(exportDoc);
-                            
+                            free(exportDoc);
                             printf("Export .ntz complet!\n");
                         }
-                        
+
                         ctxMenu.isActive = false;
                         break;
                 }
@@ -116,15 +116,15 @@ bool UpdateDrawMainMenu(Document *doc){
    int itemH = 180;
 
    for(int i = 0 ; i<libraryIdx.count; i++){
-       
+
        Rectangle itemBounds = {x, y, itemW, itemH};
        bool isHovered = !showNewModal && !showRenameModal && !ctxMenu.isActive && CheckCollisionPointRec(GetMousePosition(), itemBounds);
 
        if (!showNewModal && !showRenameModal && !ctxMenu.isActive && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) && CheckCollisionPointRec(GetMousePosition(), itemBounds)) {
            ctxMenu.isActive = true;
            ctxMenu.position = GetMousePosition();
-           ctxMenu.targetDocIndex = i; 
-           
+           ctxMenu.targetDocIndex = i;
+
            if (ctxMenu.position.x + menuWidth > 1400) ctxMenu.position.x -= menuWidth;
            if (ctxMenu.position.y + menuHeight > 900) ctxMenu.position.y -= menuHeight;
        }
@@ -160,7 +160,7 @@ bool UpdateDrawMainMenu(Document *doc){
            y += itemH +30;
        }
    }
-   
+
    if(showNewModal){
        DrawRectangle(0,0, 1400, 900, (Color){0,0,0,150});
 
@@ -177,7 +177,7 @@ bool UpdateDrawMainMenu(Document *doc){
        //texbox for document name
        DrawText("Name:", mX + 20, mY + 70, 20, LIGHTGRAY);
        GUITextBox((Rectangle){mX + 90, mY + 60, 310,40}, newDocName, 64, &isTypingName);
-       
+
        // format selection
        if(GUIButton((Rectangle){mX + 20, mY + 120, 80,35}, "A4", selectedFormat == FORMAT_A4)) selectedFormat = FORMAT_A4;
        if(GUIButton((Rectangle){mX + 110, mY + 120, 80,35}, "A5", selectedFormat== FORMAT_A5)) selectedFormat = FORMAT_A5;
@@ -200,13 +200,13 @@ bool UpdateDrawMainMenu(Document *doc){
             else if (selectedFormat == FORMAT_LETTER) { w = 1275; h = 1650; }
             DrawText(TextFormat("Canvas Size: %.0f x %.0f px", w, h), mX + 20, mY + 220, 20, LIGHTGRAY);
         }
-       
+
        // buttons
        if (GUIButton((Rectangle){mX + 20, mY + mHeight - 60, 170, 40}, "Cancel", false)) {
-            showNewModal = false; 
+            showNewModal = false;
         }
         if (GUIButton((Rectangle){mX + 210, mY + mHeight - 60, 170, 40}, "Create", false)) {
-            showNewModal = false; 
+            showNewModal = false;
 
             Texture2D tempBrush = doc->brushTex;
             Texture2D tempPencil = doc->pencilTex;
@@ -257,24 +257,24 @@ bool UpdateDrawMainMenu(Document *doc){
             showRenameModal = false;
         }
     }
-   
+
     if (ctxMenu.isActive) {
         Rectangle menuBounds = { ctxMenu.position.x, ctxMenu.position.y, menuWidth, menuHeight };
 
         DrawRectangle(menuBounds.x + 4, menuBounds.y + 4, menuWidth, menuHeight, Fade(BLACK, 0.3f));
         DrawRectangleRec(menuBounds, RAYWHITE);
-        DrawRectangleLinesEx(menuBounds, 1, LIGHTGRAY); 
+        DrawRectangleLinesEx(menuBounds, 1, LIGHTGRAY);
 
         for (int i = 0; i < CTX_OPTION_COUNT; i++) {
             Rectangle itemBounds = { menuBounds.x, menuBounds.y + (i * itemHeight), menuWidth, itemHeight };
-            
+
             if (ctxMenu.hoveredOption == i) {
-                DrawRectangleRec(itemBounds, Fade(SKYBLUE, 0.4f)); 
+                DrawRectangleRec(itemBounds, Fade(SKYBLUE, 0.4f));
             }
 
             Color textColor = (i == CTX_DELETE) ? RED : DARKGRAY;
             DrawText(ctxOptions[i], itemBounds.x + 15, itemBounds.y + (itemHeight / 2) - 10, 20, textColor);
-            
+
             if (i < CTX_OPTION_COUNT - 1) {
                 DrawLine(itemBounds.x + 10, itemBounds.y + itemHeight, itemBounds.x + menuWidth - 10, itemBounds.y + itemHeight, LIGHTGRAY);
             }

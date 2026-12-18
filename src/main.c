@@ -54,8 +54,9 @@ int *draggedPage, float *dragOffsetY, float *currentPressure, BindState *listeni
 
     //verifying if the layer panel was clicked
     if(doc->enableLayers && !settings->showSettings){
-        int pH = 60 + (doc->pages[doc->activePage].layerCount * 40) + (doc->pages[doc->activePage].layerCount > 1 ? 50 : 0);
-        Rectangle layerBounds = {(float)(GetScreenWidth() - 240), (float)(barY + barHeight + 20), 220, (float)pH};
+        int pW = 300;
+        int pH = 60 + (doc->pages[doc->activePage].layerCount *125) + (doc->pages[doc->activePage].layerCount > 1 ? 50 : 0);
+        Rectangle layerBounds = {(float)(100 -pW - 20), (float)(barY + barHeight + 20), (float)pW, (float)pH};
         layerHovered = CheckCollisionPointRec(virtualMousePos, layerBounds);
     }
     bool uiHovered = CheckCollisionPointRec(virtualMousePos, uiBounds) || layerHovered;

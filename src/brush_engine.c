@@ -31,7 +31,7 @@ StrokeAABB CalculateStrokeAABB(Stroke *stroke) {
     }
 
     // Padding generos pentru a acoperi curbele Catmull-Rom care ies mult în afară
-    float padding = (stroke->thickness * 2.0f) + 800.0f;
+    float padding = (stroke->thickness * 2.0f) + 32.0f;
     box.minX -= padding;
     box.minY -= padding;
     box.maxX += padding;

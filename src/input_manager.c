@@ -16,7 +16,7 @@ void PollInputState(InputState *state, Settings *settings, Camera2D camera, bool
     state->mouseWorldPos = GetScreenToWorld2D(state->mouseScreenPos, camera);
     state->mouseDelta = GetMouseDelta();
     state->scrollDelta = GetMouseWheelMove();
-    float rawPressure = GetTabletPressure();
+    float rawPressure = IsUsingTablet() ? GetTabletPressure() : 1.0f;
     smoothedPressure += (rawPressure - smoothedPressure) * 0.15f;
 
     state->pressure = smoothedPressure;
@@ -24,7 +24,7 @@ void PollInputState(InputState *state, Settings *settings, Camera2D camera, bool
 
     state->isHardwareActive = (
         state->mouseDelta.x != 0.0f || state->mouseDelta.y != 0.0f ||
-        state->scrollDelta != 0.0f || 
+        state->scrollDelta != 0.0f ||
         GetKeyPressed() != 0 || GetCharPressed() != 0 ||
         IsMouseButtonDown(MOUSE_BUTTON_LEFT) || IsMouseButtonDown(MOUSE_BUTTON_RIGHT) ||
         IsMouseButtonDown(MOUSE_BUTTON_MIDDLE)

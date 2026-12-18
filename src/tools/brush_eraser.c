@@ -58,7 +58,7 @@ static void Eraser_OnDrag(Document *doc, Vector2 pos, float pressure) {
                         Rectangle eraserRec = {pos.x - eraserRadius, pos.y - eraserRadius, eraserRadius * 2.0f, eraserRadius * 2.0f};
                         Rectangle strokeRec = {s->bounds.minX, s->bounds.minY, s->bounds.maxX - s->bounds.minX, s->bounds.maxY - s->bounds.minY};
                         if (!CheckCollisionRecs(eraserRec, strokeRec)) {
-                            continue; 
+                            continue;
                         }
                     }
                     bool hit = false;
@@ -125,7 +125,7 @@ static void Eraser_OnDrag(Document *doc, Vector2 pos, float pressure) {
                 }
             }
         }
-    } 
+    }
 
     if (needsRebake && activeLayer->tiles != NULL) {
         for (int row = 0; row < activeLayer->gridRows; row++) {
@@ -136,24 +136,7 @@ static void Eraser_OnDrag(Document *doc, Vector2 pos, float pressure) {
                     Tile *tile = &activeLayer->tiles[tileIndex];
 
                     if (tile->isAllocated) {
-                        BeginTextureMode(tile->texture);
-                        ClearBackground(BLANK);
-
-                        Camera2D tileCam = {0};
-                        tileCam.offset = (Vector2){ -(float)(col * TILE_SIZE * 2.0f), -(float)(row * TILE_SIZE * 2.0f) };
-                        tileCam.zoom = doc->renderScale *2.0f;
-
-                        BeginMode2D(tileCam);
-                        BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
-
-                        for (int idx = 0; idx < tile->strokeCount; idx++) {
-                            int sIdx = tile->strokeIndices[idx];
-                            RenderStroke(*doc, &activeLayer->strokes[sIdx], 0);
-                        }
-
-                        EndBlendMode();
-                        EndMode2D();
-                        EndTextureMode();
+                        BakeTile(doc, activeLayer, col, row);
                     }
                 }
             }

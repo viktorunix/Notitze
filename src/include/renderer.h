@@ -24,4 +24,7 @@ void RenderUI(Document* doc, Settings* settings, Vector2 mousePos,
               BindState* listeningForBind, AppState *appState);
 void ExportPageToPNG(Document *doc, int pageIndex, const char *filepath);
 void ManageTileMemory(Document *doc, Camera2D camera);
+
+void BakeTile(Document *doc, Layer *layer, int col, int row);
+void BakeStrokeToTile(Document *doc, Tile *tile, Stroke *stroke, int col, int row);
 #endif
