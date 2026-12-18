@@ -30,7 +30,7 @@ float currentBrushThickness = 3.0f;
 
 bool UpdateEditorState(Document *doc, Settings *settings, Viewport *vp,
 int *draggedPage, float *dragOffsetY, float *currentPressure, BindState *listeningForBind, Color *pallete){
-    
+
     //setting virtual mouse for ui
     float uiScale = fminf((float)GetScreenWidth() / 1400.0f, (float)GetScreenHeight()/ 900.0f);
     float uiOffsetX = (GetScreenWidth() - (1400.0f * uiScale)) / 2.0f;
@@ -46,8 +46,8 @@ int *draggedPage, float *dragOffsetY, float *currentPressure, BindState *listeni
     int barHeight = 140;
     int barY = 20;
     int barX = (1400 - barWidth)/ 2;
-    
- 
+
+
     Rectangle uiBounds = {(float)barX, (float)barY, (float)barWidth, (float)barHeight};
     bool guiClicked = settings->showSettings;
     bool layerHovered = false;
@@ -78,7 +78,7 @@ int *draggedPage, float *dragOffsetY, float *currentPressure, BindState *listeni
     currentBrushColor = settings->pallete[settings->currentBrushColors[settings->currentBrushColorsIndex]];
 
 
-    //returning to real mouse 
+    //returning to real mouse
     SetMouseOffset(0,0);
     SetMouseScale(1.0f, 1.0f);
     Vector2 rawMousePos = GetMousePosition();
@@ -218,8 +218,8 @@ int main(void){
             SetMouseScale(1.0f, 1.0f);
         }
         else{
-            
-        
+
+
             RenderWorkspace(doc, &settings, vp.camera, draggedPage, dragOffsetY,
             vp.mouseWorldPos, guiClicked, vp.isMouseInsideCanvas);
 
@@ -233,7 +233,7 @@ int main(void){
 
             SetMouseOffset(0, 0);
             SetMouseScale(1.0f, 1.0f);
-            
+
             if(appState == STATE_MENU){
                 InitMainMenu();
             }

@@ -27,7 +27,7 @@ void FinishStroke(Stroke *currentStroke, Document *doc){
         float rdpTolerance = 0.25f;
         SimplifyStroke(currentStroke, rdpTolerance);
     }
-    
+
     if(currentStroke->pointCount > 0 && currentStroke->points != NULL){
         StrokePoint *permanentPoints = (StrokePoint*)malloc(currentStroke->pointCount * sizeof(StrokePoint));
         memcpy(permanentPoints, currentStroke->points, currentStroke->pointCount * sizeof(StrokePoint));
@@ -40,10 +40,13 @@ void FinishStroke(Stroke *currentStroke, Document *doc){
        (currentStroke->type >= BRUSH_LINE && currentStroke->pointCount == 2) ||
         (currentStroke->type == BRUSH_TEXT && currentStroke->pointCount == 1)){
         Layer *activeLayer = &doc->pages[doc->activePage].layers[doc->pages[doc->activePage].activeLayer];
-
+        printf("FinishStroke: type=%d, points=%d, grid=%dx%d, scale=%.1f\n",
+               currentStroke->type, currentStroke->pointCount,
+               activeLayer->gridCols, activeLayer->gridRows, doc->renderScale);
+        fflush(stdout);
         AddStrokeToLayer(activeLayer, *currentStroke);
         PushDrawCommand(doc->activePage, doc->pages[doc->activePage].activeLayer, currentStroke);
-       
+
 
         StrokeAABB bounds = CalculateStrokeAABB(currentStroke);
 
@@ -65,7 +68,7 @@ void FinishStroke(Stroke *currentStroke, Document *doc){
 
                 int newStrokeIndex = activeLayer->strokeCount - 1;
                 AddStrokeToTile(tile, newStrokeIndex);
-                    
+
                 if (!tile->isAllocated) {
                     tile->texture = LoadRenderTexture2DOnly(TILE_SIZE * 2, TILE_SIZE * 2);
                     SetTextureFilter(tile->texture.texture, TEXTURE_FILTER_BILINEAR);
@@ -75,7 +78,7 @@ void FinishStroke(Stroke *currentStroke, Document *doc){
                     ClearBackground(BLANK);
                     EndTextureMode();
                 }
-                    
+
                 BeginTextureMode(tile->texture);
 
                 Camera2D tileCam = {0};
@@ -88,13 +91,17 @@ void FinishStroke(Stroke *currentStroke, Document *doc){
 
                 // Randam incremental doar linia curenta pe tile-ul corespunzator
                 RenderStroke(*doc, currentStroke, 0);
-                    
+
                 EndBlendMode();
                 EndMode2D();
                 EndTextureMode();
+                printf("Baked tile (%d,%d): fbo=%u tex=%u strokes=%d points=%d\n",
+                       col, row, tile->texture.id, tile->texture.texture.id,
+                       tile->strokeCount, currentStroke->pointCount);
+
             }
         }
-        
+
     } else {
         //free(currentStroke->points);
         if(currentStroke->points !=NULL){
@@ -133,7 +140,7 @@ Document* CreateEmptyDocument(){
     doc->patternColor = (Color){200, 215,230, 255};
     doc->renderScale = 2.0f;
 
-  
+
     doc->pressureEnabled = true;
     doc->enableLayers = false;
     doc->notebookIndex = -1;

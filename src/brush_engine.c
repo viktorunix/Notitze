@@ -4,7 +4,7 @@
 StrokeAABB CalculateStrokeAABB(Stroke *stroke) {
     if(stroke->hasBounds)
         return stroke->bounds;
-        
+
     StrokeAABB box = {999999.0f, 999999.0f, -999999.0f, -999999.0f};
 
     if(stroke->type == BRUSH_TEXT && stroke->pointCount > 0){
@@ -29,7 +29,7 @@ StrokeAABB CalculateStrokeAABB(Stroke *stroke) {
             if (stroke->points[i].pos.y > box.maxY) box.maxY = stroke->points[i].pos.y;
         }
     }
-    
+
     // Padding generos pentru a acoperi curbele Catmull-Rom care ies mult în afară
     float padding = (stroke->thickness * 2.0f) + 800.0f;
     box.minX -= padding;
@@ -68,7 +68,7 @@ void RenderBrushStroke(Document doc, Stroke *stroke, float pageYOffset, Color pC
             Vector2 p2 = {stroke->points[j+1].pos.x, stroke->points[j+1].pos.y + pageYOffset};
             float pressure = doc.pressureEnabled ? stroke->points[j].pressure : 1.0f;
             float thick = stroke->thickness * pressure;
-            thick = fmaxf(thick * 0.05f, 0.5f);
+            thick = fmaxf(thick , 0.5f);
 
             float spacing = fmaxf(thick * 0.05f, 0.25f);
             float dist = Vector2Distance(p1,p2);

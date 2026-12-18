@@ -26,7 +26,7 @@ void SaveDocumentBinary(const char *filename, Document *doc){
         float scale;
     } docMeta = {
         doc->pageWidth, doc->pageHeight, doc->ppi, doc->pageCount, doc->pattern,
-        doc->enableLayers, doc->pressureEnabled, doc->renderScale
+        doc->enableLayers,false, doc->pressureEnabled, doc->renderScale
     };
     WriteChunk(file, "DOC ", &docMeta, sizeof(docMeta));
     struct{
@@ -120,7 +120,7 @@ bool LoadDocumentBinary(const char *filename, Document *doc){
             doc->pattern = meta.pattern;
             doc->enableLayers = meta.layers;
             doc->pressureEnabled = meta.pressure;
-            doc->renderScale = meta.scale;
+            doc->renderScale = (meta.scale > 0.0f) ? meta.scale : 2.0f;
         }
         else if(strcmp(tag, "BKGD") == 0){
             struct {Color c; float s;} meta;
@@ -156,8 +156,8 @@ bool LoadDocumentBinary(const char *filename, Document *doc){
             currentLayer->capacity = 0;
             currentLayer->tiles = NULL;
             currentLayer->gridCols = 0;
-            currentLayer->gridRows = 0;      
-            
+            currentLayer->gridRows = 0;
+
             struct {bool isVisible; int strokeCount;} meta;
             bytes_read = fread(&meta, sizeof(meta), 1, file);
             currentLayer->isVisible = meta.isVisible;
@@ -183,9 +183,9 @@ bool LoadDocumentBinary(const char *filename, Document *doc){
 
             currentStroke->capacity = meta.pointCount;
             currentStroke->points = NULL;
-            
+
             // Aceasta linie asigura recacularea bounds-urilor (AABB) si prevenirea coruperii memoriei
-            currentStroke->hasBounds = false; 
+            currentStroke->hasBounds = false;
 
             currentLayer->strokeCount++;
         }
@@ -201,7 +201,7 @@ bool LoadDocumentBinary(const char *filename, Document *doc){
 
 
     RebakeAllLayers(doc);
-    
+
     doc->activePage = 0;
     fclose(file);
     return true;
@@ -260,9 +260,9 @@ bool LoadLegacyNTZ2(FILE *file, Document *doc){
                 stroke.capacity = stroke.pointCount;
                 stroke.points = (StrokePoint *)malloc(stroke.capacity * sizeof(StrokePoint));
                 bytes_read = fread(stroke.points, sizeof(StrokePoint), stroke.pointCount, file);
-                
+
                 stroke.hasBounds = false; // Fix și aici
-                
+
                 layer->strokes[s] = stroke;
             }
         }
@@ -674,7 +674,7 @@ void RenameInNotebook(const char *notebookPath, int targetIndex, const char *new
     const char *rewritePath = "temp_rewrite.ntzbook";
     FILE *oldNb = fopen(notebookPath, "rb");
     if (!oldNb) return;
-    
+
     FILE *newNb = fopen(rewritePath, "wb");
     if (!newNb) {
         fclose(oldNb);
@@ -691,17 +691,17 @@ void RenameInNotebook(const char *notebookPath, int targetIndex, const char *new
         uint32_t size = 0;
         if (fread(tag, 1, 4, oldNb) != 4) break;
         if (fread(&size, sizeof(uint32_t), 1, oldNb) != 1) break;
-        
+
         long chunkStart = ftell(oldNb);
 
         if (currentIndex == targetIndex && strcmp(tag, "TITL") == 0) {
             uint32_t titleLen = strlen(newTitle);
             WriteChunk(newNb, "TITL", (void*)newTitle, titleLen);
-        } 
+        }
         else {
             fwrite(tag, 1, 4, newNb);
             fwrite(&size, sizeof(uint32_t), 1, newNb);
-            
+
             char buffer[4096];
             uint32_t remaining = size;
             while (remaining > 0) {
@@ -716,10 +716,10 @@ void RenameInNotebook(const char *notebookPath, int targetIndex, const char *new
         }
         fseek(oldNb, chunkStart + size, SEEK_SET);
     }
-    
+
     fclose(oldNb);
     fclose(newNb);
-    
+
     remove(notebookPath);
     rename(rewritePath, notebookPath);
 }

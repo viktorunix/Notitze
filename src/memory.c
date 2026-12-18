@@ -3,6 +3,7 @@
 #include "include/rlgl.h"
 #include "include/raymath.h"
 #include <math.h>
+#include <string.h>
 
 static float PointSegmentDistance(Vector2 p, Vector2 a, Vector2 b){
     float l2 = Vector2DistanceSqr(a, b);
@@ -28,7 +29,7 @@ static void RDP_Rec(StrokePoint *points, int startIndex, int endIndex, float eps
             maxIndex = i;
         }
     }
-    
+
     //if its too far than epsilon we keep the point
     if(maxDistance > epsilon){
         keepPoint[maxIndex] = true;
@@ -43,7 +44,7 @@ void SimplifyStroke(Stroke *stroke, float epsilon){
 
     bool *keepPoint = (bool *)ArenaAlloc(&activeStrokeArena, stroke->pointCount * sizeof(bool));
     if(!keepPoint) return;
-
+    memset(keepPoint, 0, stroke->pointCount * sizeof(bool));
     keepPoint[0] = true;
     keepPoint[stroke->pointCount - 1] = true;
 
