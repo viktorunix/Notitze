@@ -280,13 +280,7 @@ bool GUIHeaderDock(Document *doc, Settings *settings, Vector2 mousePos){
     }
     curX += 100 + gap;
     if(GUIButton((Rectangle){curX, curY, 100, btnH}, "Exp PNG", false)){
-        const char *filepath = ShowExportPNGDialog();
-        if (filepath != NULL) {
-            EndDrawing();
-            ExportPageToPNG(doc, doc->activePage, filepath);
-            BeginDrawing();
-            ClearBackground(DARKGRAY);
-        }
+        doc->pendingAction = (PendingAction){ACT_EXPORT_PNG, doc->activePage};
     }
     curX += 100 + gap;
     if(GUIButton((Rectangle){curX, curY, 80, btnH}, "Import", false)){
@@ -299,6 +293,8 @@ bool GUIHeaderDock(Document *doc, Settings *settings, Vector2 mousePos){
     curX += 80 + gap;
     if(GUIButton((Rectangle){curX, curY, 80, btnH}, "Undo", false)) UndoCommand(doc);
     curX +=80 + gap;
+    if(GUIButton((Rectangle){curX, curY, 80, btnH}, "Redo", false)) RedoCommand(doc);
+    curX += 80 + gap;
     if(GUIButton((Rectangle){curX, curY, 100, btnH}, "Settings", settings->showSettings)) settings->showSettings = !settings->showSettings;
 
     return false;

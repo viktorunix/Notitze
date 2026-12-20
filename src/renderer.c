@@ -399,11 +399,11 @@ void GUIPage(Document *doc, Stroke *currentStroke, int p, int pageYOffset, Camer
 
     if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
         if (hoverBefore) {
-            InsertPageAtIndex(doc, p);
+            doc->pendingAction = (PendingAction){ACT_INSERT_PAGE, p};
         } else if (hoverDelete && canDelete) {
-            DeletePageAtIndex(doc, p);
+            doc->pendingAction = (PendingAction){ACT_DELETE_PAGE, p};
         } else if (hoverAfter) {
-            InsertPageAtIndex(doc, p + 1);
+            doc->pendingAction = (PendingAction){ACT_INSERT_PAGE, p + 1};
         }
     }
 }

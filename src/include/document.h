@@ -10,7 +10,16 @@ typedef struct {
     float minX, minY, maxX, maxY;
 } StrokeAABB;
 
-
+typedef enum {
+    ACT_NONE = 0,
+    ACT_INSERT_PAGE,
+    ACT_DELETE_PAGE,
+    ACT_EXPORT_PNG
+} ActionType;
+typedef struct{
+    ActionType type;
+    int targetIndex;
+} PendingAction;
 typedef struct Tile {
     RenderTexture2D texture;
     bool isAllocated;
@@ -99,6 +108,7 @@ typedef struct {
     float patternSpacing;
 
     ToolState tool;
+    PendingAction pendingAction;
     int notebookIndex;
     char documentTitle[64];
 } Document;

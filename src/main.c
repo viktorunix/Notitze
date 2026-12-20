@@ -1,6 +1,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include "include/file_saving.h"
 #include "include/raylib.h"
 #include "include/document.h"
 #include "include/memory.h"
@@ -233,6 +234,25 @@ int main(void){
             }
         }
         EndDrawing();
+
+        if(doc->pendingAction.type != ACT_NONE){
+            switch (doc->pendingAction.type){
+                case ACT_INSERT_PAGE:
+                    InsertPageAtIndex(doc, doc->pendingAction.targetIndex);
+                    break;
+                case ACT_DELETE_PAGE:
+                    DeletePageAtIndex(doc, doc->pendingAction.targetIndex);
+                    break;
+                case ACT_EXPORT_PNG:
+                    const char *filepath = ShowExportPNGDialog();
+                    if(filepath != NULL)
+                        ExportPageToPNG(doc, doc->pendingAction.targetIndex, filepath);
+                    break;
+                default:
+                    break;
+            }
+            doc->pendingAction = (PendingAction){0};
+        }
     }
     SaveSettings(settings);
     ClearCommandHistory();
