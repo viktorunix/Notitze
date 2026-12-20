@@ -52,16 +52,14 @@ static void Eraser_OnDrag(Document *doc, Vector2 pos, float pressure) {
                 for (int idx = tile->strokeCount - 1; idx >= 0; idx--) {
                     int i = tile->strokeIndices[idx];
                     Stroke *s = &activeLayer->strokes[i];
-
-                    //fast AABB rejection
-                    if(s->hasBounds){
-                        Rectangle eraserRec = {pos.x - eraserRadius, pos.y - eraserRadius, eraserRadius * 2.0f, eraserRadius * 2.0f};
-                        Rectangle strokeRec = {s->bounds.minX, s->bounds.minY, s->bounds.maxX - s->bounds.minX, s->bounds.maxY - s->bounds.minY};
-                        if (!CheckCollisionRecs(eraserRec, strokeRec)) {
-                            continue;
-                        }
+                    StrokeAABB sb = CalculateStrokeAABB(s);
+                    Rectangle eraserRec = {eMinX, eMinY, eraserRadius * 2.0f, eraserRadius * 2.0f};
+                    Rectangle strokeRec = {sb.minX, sb.minY, sb.maxX - sb.minX, sb.maxY - sb.minY};
+                    if(!CheckCollisionRecs(eraserRec, strokeRec)){
+                        continue;
                     }
                     bool hit = false;
+
                     float hitThreshold = (s->thickness / 2.0f) + eraserRadius;
 
                     if(s->type == BRUSH_CIRCLE){
@@ -120,17 +118,9 @@ static void Eraser_OnDrag(Document *doc, Vector2 pos, float pressure) {
     }
 
     if (needsRebake && activeLayer->tiles != NULL) {
-        for (int row = 0; row < activeLayer->gridRows; row++) {
-            for (int col = 0; col < activeLayer->gridCols; col++) {
-                int tileIndex = (row * activeLayer->gridCols) + col;
-
-                if (dirtyTiles[tileIndex]) {
-                    Tile *tile = &activeLayer->tiles[tileIndex];
-
-                    if (tile->isAllocated) {
-                        BakeTile(doc, activeLayer, col, row);
-                    }
-                }
+        for(int i = 0; i < totalTiles; i++){
+            if(dirtyTiles[i] && activeLayer->tiles[i].isAllocated){
+                activeLayer->tiles[i].isDirty = true;
             }
         }
     }

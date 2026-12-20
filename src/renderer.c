@@ -12,18 +12,18 @@
 
 void ManageTileMemory(Document *doc, Camera2D camera){
     //calculating the visibility
-    float screenTopWorldY = GetScreenToWorld2D((Vector2){0,0}, camera).y;
-    float screenBottomWorldY = GetScreenToWorld2D((Vector2){0, GetScreenHeight()}, camera).y;
-    float pageStride = doc->pageHeight + PAGE_GAP;
+    Vector2 topLeft = GetScreenToWorld2D((Vector2){0, 0}, camera);
+    Vector2 bottomRight = GetScreenToWorld2D((Vector2){(float)GetScreenWidth(), (float)GetScreenHeight()}, camera);
 
-    // keeping 1 page above and below the view
-    int startPage = (int)floor(screenTopWorldY / pageStride) - 1;
-    int endPage = (int)floor(screenBottomWorldY / pageStride) + 1;
+    float viewTop = topLeft.y - doc->pageHeight;
+    float viewBottom = bottomRight.y + doc->pageHeight;
 
     int bakedThisFrame = 0;
     const int MAX_BAKES_PER_FRAME = 2; //2 tiles per frame
     for (int p = 0; p < doc->pageCount; p++){
-        bool isVisible = (p >= startPage && p <=endPage) || (p == doc->activePage);
+        float pageTop = p * (doc->pageHeight + PAGE_GAP);
+                float pageBottom = pageTop + doc->pageHeight;
+                bool isPageVisible = (pageBottom >= viewTop && pageTop <= viewBottom);
         Page *page = &doc->pages[p];
 
         for (int l = 0; l < page->layerCount; l++){
@@ -34,21 +34,27 @@ void ManageTileMemory(Document *doc, Camera2D camera){
             for(int t = 0; t < totalTiles; t++){
                 Tile *tile = &layer->tiles[t];
 
-                if(!isVisible) {
-                    if(tile->isAllocated) {
-                        UnloadRenderTexture(tile->texture);
-                        tile->isAllocated = false;
+                if (isPageVisible) {
+                    if (!tile->isAllocated && tile->strokeCount > 0 && bakedThisFrame < MAX_BAKES_PER_FRAME) {
+                        BakeTile(doc, layer, t % layer->gridCols, t / layer->gridCols);
+                        tile->isDirty = false;
+                        bakedThisFrame++;
+                    }
+                    else if (tile->isDirty && bakedThisFrame < MAX_BAKES_PER_FRAME) {
+                        if (tile->strokeCount > 0) {
+                            BakeTile(doc, layer, t % layer->gridCols, t / layer->gridCols);
+                        } else if (tile->isAllocated) {
+                            UnloadRenderTexture(tile->texture);
+                            tile->isAllocated = false;
+                        }
+                        tile->isDirty = false;
+                        bakedThisFrame++;
                     }
                 } else {
-                    if(!tile->isAllocated && tile->strokeCount > 0) {
-                        BakeTile(doc, layer, t% layer->gridCols, t/ layer->gridCols);
-                        bakedThisFrame++;
-
-                    }
-
-                    if(tile->isAllocated && tile->strokeCount == 0){
+                    if (tile->isAllocated) {
                         UnloadRenderTexture(tile->texture);
                         tile->isAllocated = false;
+                        tile->isDirty = false;
                     }
                 }
             }

@@ -23,7 +23,7 @@ typedef struct{
 typedef struct Tile {
     RenderTexture2D texture;
     bool isAllocated;
-
+    bool isDirty;
     int *strokeIndices;
     int strokeCount;
     int capacity;
