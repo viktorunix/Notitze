@@ -4,13 +4,11 @@
 #include <string.h>
 
 
-
-static bool isTyping = false;
 static char textBuffer[128] = "";
 static Vector2 textLocation = {0};
 
 static void Text_OnPress(Document *doc, Vector2 pos, float pressure){
-    if(isTyping){
+    if(doc->isTyping){
         // if clicked elswere commit the current text
         if(strlen(textBuffer) > 0){
             Stroke *s = &doc->tool.currentStroke;
@@ -24,13 +22,13 @@ static void Text_OnPress(Document *doc, Vector2 pos, float pressure){
             AddPointToStroke(s, textLocation, 1.0f);
             FinishStroke(s, doc);
         }
-        isTyping = false;
+        doc->isTyping = false;
         doc->isDrawing = false;
         textBuffer[0] = '\0';
         return;
     }
     //start typing at new location
-    isTyping = true;
+    doc->isTyping = true;
     doc->isDrawing = true;
     textLocation = pos;
     textBuffer[0] = '\0';
@@ -42,7 +40,7 @@ static void Text_RenderPreview(Document *doc, Vector2 pos, float thickness){
     if(fontSize < 10) fontSize = 10;
 
     float pageYOffset = doc->activePage * (doc->pageHeight + 60);
-    if(isTyping){
+    if(doc->isTyping){
         // capture key input
         int key = GetCharPressed();
         while(key > 0){
@@ -53,12 +51,12 @@ static void Text_RenderPreview(Document *doc, Vector2 pos, float thickness){
             }
             key = GetCharPressed();
         }
-        if(IsKeyPressed(KEY_BACKSPACE)){
+        if(IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)){
             int len = strlen(textBuffer);
             if(len > 0) textBuffer[len - 1] = '\0';
         }
         if(IsKeyPressed(KEY_ESCAPE)) {
-            isTyping = false;
+            doc->isTyping = false;
             doc->isDrawing = false;
         }
         else if(IsKeyPressed(KEY_ENTER)){
@@ -73,7 +71,7 @@ static void Text_RenderPreview(Document *doc, Vector2 pos, float thickness){
                 AddPointToStroke(s, textLocation, 1.0f);
                 FinishStroke(s, doc);
             }
-            isTyping = false;
+            doc->isTyping = false;
             doc->isDrawing = false;
             textBuffer[0] = '\0';
         }

@@ -26,7 +26,6 @@ void PollInputState(InputState *state, Settings *settings, Camera2D camera, bool
     state->isHardwareActive = (
         state->mouseDelta.x != 0.0f || state->mouseDelta.y != 0.0f ||
         state->scrollDelta != 0.0f ||
-        GetKeyPressed() != 0 || GetCharPressed() != 0 ||
         IsMouseButtonDown(MOUSE_BUTTON_LEFT) || IsMouseButtonDown(MOUSE_BUTTON_RIGHT) ||
         IsMouseButtonDown(MOUSE_BUTTON_MIDDLE)
     );
@@ -59,6 +58,12 @@ void PollInputState(InputState *state, Settings *settings, Camera2D camera, bool
 
 }
 void ProcessInputs(Document *doc, Viewport* vp, InputState* state, int* draggedPage, float* dragOffsetY){
+    if(doc->isTyping){
+        if(state->pressed[ACTION_DRAW] && vp->isMouseInsideCanvas){
+            GetActiveBrush()->OnPress(doc, vp->localMousePos, state->pressure);
+        }
+        return;
+    }
     static Vector2 smoothedPos = {0};
     static Vector2 snapStartPos = {0};
     static bool isSnapped = false;

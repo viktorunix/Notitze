@@ -109,6 +109,8 @@ typedef struct {
 
     ToolState tool;
     PendingAction pendingAction;
+
+    bool isTyping;
     int notebookIndex;
     char documentTitle[64];
 } Document;
