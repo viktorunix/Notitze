@@ -438,7 +438,41 @@ void RenderWorkspace(Document *doc, Settings* settings, Camera2D camera,
         float pageYOffset = p * pageStride;
         GUIPage(doc, &doc->tool.currentStroke, p, pageYOffset, camera, mouseWorldPos);
     }
+    if(endPage == doc->pageCount - 1){
+        float btnY = doc->pageCount * pageStride - PAGE_GAP + 20;
+        Rectangle btnAddPage = {0.0f, btnY, doc->pageWidth, 50.0f};
+        bool hoverAddPage = !guiClicked && draggedPage == -1 && CheckCollisionPointRec(mouseWorldPos, btnAddPage);
 
+        DrawRectangleRounded(
+            btnAddPage,
+            0.25f,
+            12,
+            hoverAddPage ? (Color){70,70,70,255} : (Color){45,45,45,255}
+        );
+        DrawRectangleRoundedLinesEx(
+            btnAddPage,
+            0.25f,
+            12,
+            2.0f,
+            hoverAddPage ? SKYBLUE : (Color){80, 80, 80, 255}
+        );
+
+        const char *label = "+ Add Page";
+        int fontSize = 24;
+        int textWidth = MeasureText(label, fontSize);
+        DrawText(
+            label,
+            (int)(btnAddPage.x + (btnAddPage.width - textWidth) / 2.0f),
+            (int)(btnAddPage.y + (btnAddPage.height - fontSize) / 2.0f),
+            fontSize,
+            hoverAddPage ? WHITE : LIGHTGRAY
+        );
+
+        if(hoverAddPage && !doc->isDrawing && !doc->isTyping &&
+            IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+                doc->pendingAction = (PendingAction){ACT_INSERT_PAGE, doc->pageCount};
+            }
+    }
     if(draggedPage != -1){
         float floatY = mouseWorldPos.y - dragOffsetY;
         DrawRectangle(15, floatY + 15, doc->pageWidth, doc->pageHeight, (Color){0,0,0,100});
