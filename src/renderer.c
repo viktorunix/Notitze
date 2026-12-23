@@ -512,6 +512,8 @@ void RenderWorkspace(Document *doc, Settings* settings, Camera2D camera,
 }
 void RenderUI(Document *doc, Settings* settings, Vector2 mousePos,
             BindState* listeningForBind, AppState *appState){
+
+    GUISetEnabled(!settings->showSettings);
     if(GUIHeaderDock(doc, settings, mousePos)){
         *appState = STATE_MENU;
     }
@@ -519,8 +521,10 @@ void RenderUI(Document *doc, Settings* settings, Vector2 mousePos,
         GUILayerPanel(doc, doc->tool.currentStroke);
     }
     if(settings->showSettings){
+        GUISetEnabled(true);
         SettingsPage(doc, settings, listeningForBind);
     }
+    GUISetEnabled(true);
 }
 void ExportPageToPNG(Document *doc, int pageIndex, const char *filepath){
     if(pageIndex < 0 || pageIndex >= doc->pageCount) return;

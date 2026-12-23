@@ -3,8 +3,13 @@
 #include "include/raylib.h"
 #include <stdio.h>
 #include <string.h>
+static bool guiInputEnabled = true;
+
+void GUISetEnabled(bool enabled){
+    guiInputEnabled = enabled;
+}
 bool GUIButton (Rectangle bounds, const char *text, bool isActive){
-    bool isHovered = CheckCollisionPointRec(GetMousePosition(), bounds);
+    bool isHovered = guiInputEnabled && CheckCollisionPointRec(GetMousePosition(), bounds);
     bool isClicked = isHovered && IsMouseButtonReleased(MOUSE_BUTTON_LEFT);
 
     Color bgColor = isActive ? (Color){70, 130, 180,255} : (isHovered ? (Color){70, 70, 70, 255} : (Color){45, 45, 45, 255});
@@ -27,7 +32,7 @@ void GUISlider(Rectangle bounds, float *value, float minValue, float maxValue){
 
     Rectangle hitBox = {bounds.x - 10, bounds.y - 10, bounds.width + 20, bounds.height + 20};
 
-    if(IsMouseButtonDown(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mousePos, hitBox)){
+    if(guiInputEnabled && IsMouseButtonDown(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mousePos, hitBox)){
         float normalized = (mousePos.x - bounds.x) / bounds.width;
         if(normalized < 0.0f) normalized = 0.0f;
         if(normalized >= 1.0f) normalized = 1.0f;
@@ -54,15 +59,15 @@ void GUISlider(Rectangle bounds, float *value, float minValue, float maxValue){
 
 bool GUITextBox(Rectangle bounds, char *text, int maxChars, bool *isActive){
     Vector2 mousePos = GetMousePosition();
-    bool isHovered = CheckCollisionPointRec(mousePos, bounds);
+    bool isHovered = guiInputEnabled && CheckCollisionPointRec(mousePos, bounds);
 
     //toggling active state on click
-    if(IsMouseButtonPressed(MOUSE_BUTTON_LEFT)){
+    if(guiInputEnabled && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)){
         *isActive = isHovered;
     }
 
     //handling keyboard input when active
-    if(*isActive){
+    if(guiInputEnabled && *isActive){
         int key = GetCharPressed();
         while(key > 0){
             if((key >=32) && (key <= 125) && (strlen(text) < maxChars)){
