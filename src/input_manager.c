@@ -36,16 +36,24 @@ void PollInputState(InputState *state, Settings *settings, Camera2D camera, bool
         state->pressed[i] = false;
         state->released[i] = false;
     }
+    bool panDown = IsMouseButtonDown(MOUSE_BUTTON_MIDDLE) || IsMouseButtonDown(MOUSE_BUTTON_RIGHT);
+    bool panPressed = IsMouseButtonPressed(MOUSE_BUTTON_MIDDLE) || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT);
+    bool panReleased = IsMouseButtonReleased(MOUSE_BUTTON_MIDDLE) || IsMouseButtonReleased(MOUSE_BUTTON_RIGHT);
 
     if(!guiHovered){
         if(IsMouseButtonDown(MOUSE_BUTTON_LEFT)) state->active[ACTION_DRAW] = true;
         if(IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) state->pressed[ACTION_DRAW] = true;
         if(IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) state->released[ACTION_DRAW] = true;
 
-        if(IsMouseButtonDown(MOUSE_BUTTON_MIDDLE)) state->active[ACTION_PAN] = true;
+        if(panDown) state->active[ACTION_PAN] = true;
+        if(panPressed) state->pressed[ACTION_PAN] = true;
+
 
         if(state->scrollDelta > 0) state->pressed[ACTION_ZOOM_IN] = true;
         if(state->scrollDelta < 0) state->pressed[ACTION_ZOOM_OUT] = true;
+    }
+    if(panReleased && !panDown){
+        state->released[ACTION_PAN] = true;
     }
     if (IsKeyDown(KEY_LEFT_CONTROL) && IsKeyPressed(KEY_Z)) {
         if(IsKeyDown(KEY_LEFT_SHIFT)){
@@ -58,18 +66,27 @@ void PollInputState(InputState *state, Settings *settings, Camera2D camera, bool
 
 }
 void ProcessInputs(Document *doc, Viewport* vp, InputState* state, int* draggedPage, float* dragOffsetY){
-    if(doc->isTyping){
-        if(state->pressed[ACTION_DRAW] && vp->isMouseInsideCanvas){
-            GetActiveBrush()->OnPress(doc, vp->localMousePos, state->pressure);
-        }
-        return;
-    }
+
     static Vector2 smoothedPos = {0};
     static Vector2 snapStartPos = {0};
     static bool isSnapped = false;
     float smoothingFactor = fmax(1.0f -state->smoothingFactor, 0.01f);
-
-    if(state->pressed[ACTION_DRAW]){
+    if(state->pressed[ACTION_PAN] && (!doc->isDrawing || doc->isTyping) && *draggedPage == -1){
+        vp->isPanning = true;
+    }
+    if(state->released[ACTION_PAN]){
+        vp->isPanning = false;
+    }
+    if(doc->isTyping){
+        if(vp->isPanning){
+            ApplyPanning(vp);
+        }
+        else if(state->pressed[ACTION_DRAW] && vp->isMouseInsideCanvas){
+            GetActiveBrush()->OnPress(doc, vp->localMousePos, state->pressure);
+        }
+        return;
+    }
+    if(state->pressed[ACTION_DRAW] && !vp->isPanning){
         if(vp->isMouseInsideCanvas){
             isSnapped = false;
             doc->activePage = vp->hoveredPage;
@@ -89,10 +106,7 @@ void ProcessInputs(Document *doc, Viewport* vp, InputState* state, int* draggedP
         }
     }
 
-    if(state->pressed[ACTION_PAN]){
-        vp->isPanning = true;
 
-    }
     if(state->pressed[ACTION_UNDO]){
         UndoCommand(doc);
     }
@@ -134,11 +148,11 @@ void ProcessInputs(Document *doc, Viewport* vp, InputState* state, int* draggedP
             GetActiveBrush()->OnRelease(doc, smoothedPos);
         }
     }
-    else if (vp->isPanning || state->active[ACTION_PAN]){
+    else if (vp->isPanning ){
         ApplyPanning(vp);
     }
 
-    if(state->released[ACTION_DRAW] || state->released[ACTION_PAN]){
+    if(state->released[ACTION_DRAW]){
         if(*draggedPage != -1){
             int dropIndex = (int)(state->mouseWorldPos.y / (doc->pageHeight + PAGE_GAP));
             MovePageToIndex(doc, *draggedPage, dropIndex);
@@ -147,6 +161,8 @@ void ProcessInputs(Document *doc, Viewport* vp, InputState* state, int* draggedP
         if(doc->isDrawing){
             GetActiveBrush()->OnRelease(doc, vp->localMousePos);
         }
-        vp->isPanning = false;
+        if(!state->active[ACTION_PAN]){
+            vp->isPanning = false;
+        }
     }
 }
