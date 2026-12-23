@@ -1,6 +1,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include "include/async_worker.h"
 #include "include/file_saving.h"
 #include "include/raylib.h"
 #include "include/document.h"
@@ -17,6 +18,7 @@
 #include "include/doc_management.h"
 #include "include/menu.h"
 
+#include "include/config.h"
 #include "include/memory_arena.h"
 #define SAVE_FILE "test.ntz"
 #define PAGE_GAP 60
@@ -157,7 +159,7 @@ int main(void){
 
     AppState appState = STATE_MENU;
     InitMainMenu();
-
+    bool waitingForMenuRefresh = false;
     while(!WindowShouldClose()){
         bool hardwareActivity = (
             GetMouseDelta().x != 0.0f || GetMouseDelta().y !=0.0f ||
@@ -170,7 +172,7 @@ int main(void){
 
         bool cursorBlinking = (doc->activeBrush == BRUSH_TEXT && doc->isDrawing);
 
-        if(hardwareActivity || cursorBlinking || isStartup){
+        if(hardwareActivity || cursorBlinking || isStartup || Async_IsBusy() || waitingForMenuRefresh){
             isStartup = false;
             frameSinceLastActivity = 0;
             SetTargetFPS(activeFPS);
@@ -203,10 +205,21 @@ int main(void){
             SetMouseScale(1.0f / uiScale, 1.0f / uiScale);
 
             BeginMode2D(uiCamera);
-            if(UpdateDrawMainMenu(doc)){
-                appState = STATE_EDITOR;
-                InitViewport(&vp, doc->pageWidth);
+            if(waitingForMenuRefresh){
+                if(!Async_IsBusy()){
+                    InitMainMenu();
+                    waitingForMenuRefresh = false;
+                } else {
+                    DrawText("Saving...", 20, VIRTUAL_HEIGHT - 30, 22, LIGHTGRAY);
+                }
             }
+            if(!waitingForMenuRefresh){
+                if(UpdateDrawMainMenu(doc)){
+                    appState = STATE_EDITOR;
+                    InitViewport(&vp, doc->pageWidth);
+                }
+            }
+
             EndMode2D();
 
             SetMouseOffset(0, 0);
@@ -224,13 +237,20 @@ int main(void){
             BeginMode2D(uiCamera);
 
             RenderUI(doc, &settings, GetMousePosition(), &listeningForBind, &appState);
+            if(Async_IsBusy()){
+                DrawText("Saving...", 20, VIRTUAL_HEIGHT - 30, 18, LIGHTGRAY);
+            }
             EndMode2D();
 
             SetMouseOffset(0, 0);
             SetMouseScale(1.0f, 1.0f);
 
             if(appState == STATE_MENU){
-                InitMainMenu();
+                if (Async_IsBusy()) {
+                    waitingForMenuRefresh = true;
+                } else {
+                    InitMainMenu();
+                }
             }
         }
         EndDrawing();
@@ -254,10 +274,14 @@ int main(void){
             doc->pendingAction = (PendingAction){0};
         }
     }
+    Async_WaitAll();
     SaveSettings(settings);
     ClearCommandHistory();
     UnloadTexture(doc->brushTex);
     UnloadTexture(doc->pencilTex);
+    if(Async_IsBusy()){
+        DrawText("Saving...",20, VIRTUAL_HEIGHT - 30, 18, LIGHTGRAY);
+    }
     FreeDocument(doc);
     free(doc);
     free(settings.pallete);

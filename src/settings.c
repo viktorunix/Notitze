@@ -4,6 +4,7 @@
 #include "include/gui.h"
 #include "include/raylib.h"
 #include "include/renderer.h"
+#include "include/async_worker.h"
 
 const char* KeyToString(int key){
     if (key == 0) return "NONE";
@@ -269,14 +270,14 @@ bool GUIHeaderDock(Document *doc, Settings *settings, Vector2 mousePos){
 
     curX +=120 + gap;
     if(GUIButton((Rectangle){curX, curY, 80, btnH}, "Home", false)){
-        SaveToNotebook("Library.ntzbook", doc);
+        Async_SaveToNotebook("Library.ntzbook", doc);
         return true;
     }
     curX += 80 + gap;
 
     if(GUIButton((Rectangle){curX, curY, 100, btnH}, "Exp NTZ", false)){
         const char *path = ShowSaveFileDialog();
-        if(path) SaveDocumentBinary(path, doc);
+        if(path) Async_SaveDocumentBinary(path, doc);
     }
     curX += 100 + gap;
     if(GUIButton((Rectangle){curX, curY, 100, btnH}, "Exp PNG", false)){

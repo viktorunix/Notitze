@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <winbase.h>
 #define MAX_PATH 1024
 
 
@@ -76,6 +77,14 @@ static void WriteChunk(FILE *file, const char tag[4], void *data, uint32_t size)
     WriteU32(file, size);
     if (size > 0 && data != NULL)
         fwrite(data, 1, size, file);
+}
+
+static bool ReplaceFileAtomic(const char *srcPath, const char *dstPath){
+    #ifdef _WIN32
+        return MoveFileExA(srcPath, dstPath, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+    #else
+        return rename(srcPath, dstPath) == 0;
+    #endif
 }
 void SaveDocumentBinary(const char *filename, Document *doc){
     FILE *file = fopen(filename, "wb");

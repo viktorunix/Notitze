@@ -1,4 +1,5 @@
 #include "include/renderer.h"
+#include "include/async_worker.h"
 #include "include/document.h"
 #include "include/file_saving.h"
 #include "include/memory.h"
@@ -521,10 +522,7 @@ void ExportPageToPNG(Document *doc, int pageIndex, const char *filepath){
     EndTextureMode();
 
     Image img = LoadImageFromTexture(exportTex.texture);
-    ImageFlipVertical(&img);
-    ExportImage(img, filepath);
-
-    UnloadImage(img);
+    Async_ExportPNG(img, filepath);
     UnloadRenderTexture(exportTex);
 }
 
