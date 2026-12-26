@@ -1,7 +1,10 @@
 #include "include/doc_management.h"
+#include "include/brush_engine.h"
 #include "include/command_system.h"
+#include "include/memory.h"
 #include "include/paper.h"
 #include "include/memory_arena.h"
+#include "include/renderer.h"
 #include <string.h>
 
 void MoveActivePageUp(Document *doc){
@@ -30,48 +33,50 @@ void FinishStroke(Stroke *currentStroke, Document *doc){
 
     if(currentStroke->pointCount > 0 && currentStroke->points != NULL){
         StrokePoint *permanentPoints = (StrokePoint*)malloc(currentStroke->pointCount * sizeof(StrokePoint));
+        if(!permanentPoints){
+            ResetArena(&activeStrokeArena);
+            *currentStroke = (Stroke){0};
+            return;
+        }
         memcpy(permanentPoints, currentStroke->points, currentStroke->pointCount * sizeof(StrokePoint));
 
         currentStroke->points = permanentPoints;
         currentStroke->capacity = currentStroke->pointCount;
     }
     ResetArena(&activeStrokeArena);
-    if((currentStroke->type <= BRUSH_PENCIL && currentStroke->pointCount > 1) ||
+    bool validPage = (doc->activePage >= 0 && doc->activePage < doc->pageCount);
+    if(validPage && (currentStroke->type <= BRUSH_PENCIL && currentStroke->pointCount > 1) ||
        (currentStroke->type >= BRUSH_LINE && currentStroke->pointCount == 2) ||
         (currentStroke->type == BRUSH_TEXT && currentStroke->pointCount == 1)){
-        Layer *activeLayer = &doc->pages[doc->activePage].layers[doc->pages[doc->activePage].activeLayer];
-        printf("FinishStroke: type=%d, points=%d, grid=%dx%d, scale=%.1f\n",
-               currentStroke->type, currentStroke->pointCount,
-               activeLayer->gridCols, activeLayer->gridRows, doc->renderScale);
-        fflush(stdout);
-        AddStrokeToLayer(activeLayer, *currentStroke);
-        PushDrawCommand(doc->activePage, doc->pages[doc->activePage].activeLayer, currentStroke);
 
+        Page* activePage = &doc->pages[doc->activePage];
+        if(activePage->activeLayer >= 0 && activePage->activeLayer < activePage->layerCount){
+            Layer *activeLayer = &activePage->layers[activePage->activeLayer];
+            AddStrokeToLayer(activeLayer, *currentStroke);
+            PushDrawCommand(doc->activePage, activePage->activeLayer, currentStroke);
 
-        StrokeAABB bounds = CalculateStrokeAABB(currentStroke);
-
-
-        TileRange tr = GetTileRange(bounds, doc->renderScale, activeLayer->gridCols, activeLayer->gridRows);
-        for (int row = tr.startRow; row <= tr.endRow; row++) {
-            for (int col = tr.startCol; col <= tr.endCol; col++) {
-                int tileIndex = (row * activeLayer->gridCols) + col;
-                Tile *tile = &activeLayer->tiles[tileIndex];
-
+            StrokeAABB bounds = CalculateStrokeAABB(currentStroke);
+            if(activeLayer->tiles != NULL && activeLayer->gridCols >0 && activeLayer->gridRows > 0){
+                TileRange tr = GetTileRange(bounds, doc->renderScale, activeLayer->gridCols, activeLayer->gridRows);
                 int newStrokeIndex = activeLayer->strokeCount - 1;
-                AddStrokeToTile(tile, newStrokeIndex);
-                BakeStrokeToTile(doc, tile, currentStroke, col, row);
-
+                for(int row = tr.startRow; row <= tr.endRow; row++){
+                    for(int col = tr.startCol; col <= tr.endCol; col++){
+                        int tileIndex = (row * activeLayer->gridCols) + col;
+                        Tile *tile = &activeLayer->tiles[tileIndex];
+                        AddStrokeToTile(tile, newStrokeIndex);
+                        BakeStrokeToTile(doc, tile, currentStroke, col, row);
+                    }
+                }
             }
-        }
-
-    } else {
-        //free(currentStroke->points);
-        if(currentStroke->points !=NULL){
+        } else if(currentStroke->points != NULL){
             free(currentStroke->points);
             currentStroke->points = NULL;
         }
+    } else if(currentStroke->points != NULL){
+        free(currentStroke->points);
+        currentStroke->points = NULL;
     }
-    *currentStroke = (Stroke){0};
+  *currentStroke = (Stroke){0};
 }
 
 void MovePageToIndex(Document *doc, int fromIndex, int toIndex){

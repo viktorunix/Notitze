@@ -26,6 +26,7 @@ static void Eraser_OnDrag(Document *doc, Vector2 pos, float pressure) {
     if(totalTiles <= 0) return;
 
     bool *dirtyTiles = (bool*)calloc(totalTiles, sizeof(bool));
+    if(!dirtyTiles) return;
     bool needsRebake = false;
 
     float eMinX = pos.x - eraserRadius;
@@ -62,12 +63,12 @@ static void Eraser_OnDrag(Document *doc, Vector2 pos, float pressure) {
 
                     float hitThreshold = (s->thickness / 2.0f) + eraserRadius;
 
-                    if(s->type == BRUSH_CIRCLE){
+                    if(s->type == BRUSH_CIRCLE && s->pointCount >=2){
                         float radius = Vector2Distance(s->points[0].pos, s->points[1].pos);
                         float distToCenter = Vector2Distance(pos, s->points[0].pos);
                         if(fabsf(distToCenter - radius) <= hitThreshold) hit = true;
                     }
-                    else if (s->type == BRUSH_RECTANGLE) {
+                    else if (s->type == BRUSH_RECTANGLE && s->pointCount >=2) {
                         Vector2 p1 = s->points[0].pos;
                         Vector2 p2 = s->points[1].pos;
                         Vector2 tr = {p2.x, p1.y};
@@ -95,9 +96,9 @@ static void Eraser_OnDrag(Document *doc, Vector2 pos, float pressure) {
                     }
 
                     if (hit) {
-                        StrokeAABB bounds = CalculateStrokeAABB(s);
 
-                        TileRange tr = GetTileRange(bounds,doc->renderScale, activeLayer->gridCols, activeLayer->gridRows);
+
+                        TileRange tr = GetTileRange(sb,doc->renderScale, activeLayer->gridCols, activeLayer->gridRows);
                         for(int rbRow = tr.startRow; rbRow <= tr.endRow; rbRow++){
                             for(int rbCol = tr.startCol; rbCol <= tr.endCol; rbCol++){
                                 int dirtyIdx = (rbRow * activeLayer->gridCols) + rbCol;

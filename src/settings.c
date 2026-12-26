@@ -50,7 +50,7 @@ void SettingsBinds(BindState *listeningForBind, Settings *settings){
     }
 }
 void InputHandler(Document *doc, Settings *settings, BindState *listeningForBind){
-    if(!settings->showSettings && *listeningForBind == BIND_NONE && !doc->isDrawing){
+    if(!settings->showSettings && *listeningForBind == BIND_NONE && !doc->isDrawing && !doc->isTyping){
         if(IsKeyPressed(settings->binds.keyPen) && settings->binds.keyPen != 0) doc->activeBrush = BRUSH_PEN;
         if(IsKeyPressed(settings->binds.keyHigh) && settings->binds.keyHigh != 0) doc->activeBrush = BRUSH_HIGHLIGHTER;
         if(IsKeyPressed(settings->binds.keyLine) && settings->binds.keyLine != 0) doc->activeBrush = BRUSH_LINE;
@@ -59,7 +59,7 @@ void InputHandler(Document *doc, Settings *settings, BindState *listeningForBind
 
         if(IsKeyPressed(settings->binds.keySave) && settings->binds.keySave != 0){
             const char *path = ShowSaveFileDialog();
-            if(path) SaveDocumentBinary(path, doc);
+            if(path) Async_SaveDocumentBinary(path, doc);
         }
         if(IsKeyPressed(settings->binds.keyLoad) && settings->binds.keyLoad != 0){
             const char *path = ShowOpenFileDialog();

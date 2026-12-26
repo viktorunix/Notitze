@@ -18,7 +18,7 @@
     #include <unistd.h>
     static int activeJobs = 0;
     static void JobInc(void){__atomic_add_fetch(&activeJobs, 1, __ATOMIC_SEQ_CST);}
-    static void JobDec(void){__atomic_add_fetch(&activeJobs, 1, __ATOMIC_SEQ_CST);}
+    static void JobDec(void){__atomic_sub_fetch(&activeJobs, 1, __ATOMIC_SEQ_CST);}
     static int JobCount(void){return __atomic_load_n(&activeJobs, __ATOMIC_SEQ_CST);}
     static void SleepMs(int ms){usleep(ms * 1000);}
 #endif

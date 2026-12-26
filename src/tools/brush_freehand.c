@@ -38,16 +38,17 @@ static void FreeHand_OnDrag(Document *doc, Vector2 pos, float pressure){
     #elif defined(__linux__)
 
     const float MIN_DISTANCE = 2.0f;
+    Stroke *s = &doc->tool.currentStroke;
 
-    if(currentStroke.pointCount > 0){
-        Vector2 lastPoint = currentStroke.points[currentStroke.pointCount - 1].pos;
+    if(s.pointCount > 0){
+        Vector2 lastPoint = s.points[s.pointCount - 1].pos;
         float dist = Vector2Distance(pos,lastPoint);
         if(dist < MIN_DISTANCE) return;
         float stepSize = 2.0f;
         if(dist >= stepSize){
             int steps = (int)(dist/stepSize);
 
-            float lastPressure = currentStroke.points[currentStroke.pointCount - 1].pressure;
+            float lastPressure = s.points[s.pointCount - 1].pressure;
             for(int i = 1; i <= steps; i++){
                 float t = (float)i / (float)steps;
 
@@ -57,7 +58,7 @@ static void FreeHand_OnDrag(Document *doc, Vector2 pos, float pressure){
                 };
 
                 float lerpPressure = lastPressure + (pressure - lastPressure) * t;
-                AddPointToStroke(&currentStroke, lerpPos, lerpPressure);
+                AddPointToStroke(s, lerpPos, lerpPressure);
             }
         }
     }

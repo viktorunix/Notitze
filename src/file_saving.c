@@ -6,8 +6,9 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <winbase.h>
+#ifndef MAX_PATH
 #define MAX_PATH 1024
-
+#endif
 
 static void WriteU8(FILE *f, uint8_t v){
     fwrite(&v,1, 1, f);
@@ -539,7 +540,13 @@ void SaveToNotebook(const char *notebookPath, Document *doc) {
         const char *rewritePath = "temp_rewrite.ntzbook";
         FILE *oldNb = fopen(notebookPath, "rb");
         FILE *newNb = fopen(rewritePath, "wb");
-
+        if(!oldNb || !newNb){
+            if(oldNb) fclose(oldNb);
+            if(newNb) fclose(newNb);
+            fclose(temp);
+            remove(tempPath);
+            return;
+        }
         fwrite("NTZB", 1, 4, newNb);
         fseek(oldNb, 4, SEEK_SET);
 
@@ -572,8 +579,9 @@ void SaveToNotebook(const char *notebookPath, Document *doc) {
         fclose(newNb);
         fclose(temp);
         remove(tempPath);
-        remove(notebookPath);
-        rename(rewritePath, notebookPath);
+        if(!ReplaceFileAtomic(rewritePath, notebookPath)){
+            remove(rewritePath);
+        }
     } else {
         FILE *check = fopen(notebookPath, "rb");
         bool exists = (check != NULL);
@@ -622,7 +630,7 @@ const char *ShowExportPNGDialog(){
     ZeroMemory(&ofn, sizeof(ofn));
     ofn.lStructSize = sizeof(ofn);
     ofn.hwndOwner = NULL;
-    ofn.lpstrFilter = "PNG Image (*.png)\0*All Files (*.*)\0*.*\0";
+    ofn.lpstrFilter = "PNG Image (*.png)\0*.png\0*All Files (*.*)\0*.*\0";
     ofn.lpstrFile = filename;
     ofn.nMaxFile = MAX_PATH;
     ofn.Flags = OFN_EXPLORER | OFN_PATHMUSTEXIST | OFN_OVERWRITEPROMPT;
@@ -733,7 +741,7 @@ void RenameInNotebook(const char *notebookPath, int targetIndex, const char *new
         char tag[5] = {0};
         uint32_t size = 0;
         if (fread(tag, 1, 4, oldNb) != 4) break;
-        if (fread(&size, sizeof(uint32_t), 1, oldNb) != 1) break;
+        if(!ReadU32Safe(oldNb, &size)) break;
 
         long chunkStart = ftell(oldNb);
 
@@ -743,7 +751,7 @@ void RenameInNotebook(const char *notebookPath, int targetIndex, const char *new
         }
         else {
             fwrite(tag, 1, 4, newNb);
-            fwrite(&size, sizeof(uint32_t), 1, newNb);
+            WriteU32(newNb, size);
             CopyBytes(oldNb, newNb, size);
             if (strcmp(tag, "FILE") == 0) {
                 currentIndex++;

@@ -1,6 +1,7 @@
 #include "../include/brush_system.h"
 #include "../include/memory.h"
 #include "../include/doc_management.h"
+#include "../include/config.h"
 #include <string.h>
 
 
@@ -16,7 +17,8 @@ static void Text_OnPress(Document *doc, Vector2 pos, float pressure){
             s->type = BRUSH_TEXT;
             s->color = doc->tool.brushColor;
             s->thickness = doc->tool.brushThickness;
-            strcpy(s->text, textBuffer);
+            strncpy(s->text, textBuffer, sizeof(s->text) - 1);
+            s->text[sizeof(s->text) - 1] = '\0';
 
             //single point for storing the position of the text
             AddPointToStroke(s, textLocation, 1.0f);
@@ -39,7 +41,7 @@ static void Text_RenderPreview(Document *doc, Vector2 pos, float thickness){
     int fontSize = (int)(thickness * 8.0f);
     if(fontSize < 10) fontSize = 10;
 
-    float pageYOffset = doc->activePage * (doc->pageHeight + 60);
+    float pageYOffset = doc->activePage * (doc->pageHeight + PAGE_GAP);
     if(doc->isTyping){
         // capture key input
         int key = GetCharPressed();
@@ -58,6 +60,7 @@ static void Text_RenderPreview(Document *doc, Vector2 pos, float thickness){
         if(IsKeyPressed(KEY_ESCAPE)) {
             doc->isTyping = false;
             doc->isDrawing = false;
+            textBuffer[0] = '\0';
         }
         else if(IsKeyPressed(KEY_ENTER)){
             if(strlen(textBuffer) > 0){

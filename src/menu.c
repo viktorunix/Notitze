@@ -63,14 +63,17 @@ bool UpdateDrawMainMenu(Document *doc){
                 ignoreNextClick = true;
                 switch (ctxMenu.hoveredOption){
                     case CTX_RENAME:
+                        if(ctxMenu.targetDocIndex < 0 || ctxMenu.targetDocIndex >=libraryIdx.count) break;
                         printf("renaming the file %d\n", ctxMenu.targetDocIndex);
                         showRenameModal = true;
                         renameTargetIndex = ctxMenu.targetDocIndex;
-                        isTypingName = false;
+                        isTypingRename = false;
 
-                        strncpy(renameBuffer, libraryIdx.entries[renameTargetIndex].title, 64);
+                        strncpy(renameBuffer, libraryIdx.entries[renameTargetIndex].title, sizeof(renameBuffer) - 1);
+                        renameBuffer[sizeof(renameBuffer) - 1] = '\0';
                         break;
                     case CTX_DELETE:
+                        if(ctxMenu.targetDocIndex < 0 || ctxMenu.targetDocIndex >= libraryIdx.count) break;
                         printf("deleting thefile %d\n", ctxMenu.targetDocIndex);
                         DeleteFromNotebook("Library.ntzbook", ctxMenu.targetDocIndex);
                         for(int j = ctxMenu.targetDocIndex; j < libraryIdx.count - 1; j++){
@@ -80,6 +83,7 @@ bool UpdateDrawMainMenu(Document *doc){
 
                         break;
                     case CTX_EXPORT:
+                        if(ctxMenu.targetDocIndex < 0 || ctxMenu.targetDocIndex >= libraryIdx.count ) break;
                         printf("exporting the file %d\n", ctxMenu.targetDocIndex);
                         const char *exportPath = ShowSaveFileDialog();
 
@@ -179,7 +183,7 @@ bool UpdateDrawMainMenu(Document *doc){
 
        //texbox for document name
        DrawText("Name:", mX + 20, mY + 70, 20, LIGHTGRAY);
-       GUITextBox((Rectangle){mX + 90, mY + 60, 310,40}, newDocName, 64, &isTypingName);
+       GUITextBox((Rectangle){mX + 90, mY + 60, 310,40}, newDocName, (int)sizeof(newDocName) - 1, &isTypingName);
 
        // format selection
        if(GUIButton((Rectangle){mX + 20, mY + 120, 80,35}, "A4", selectedFormat == FORMAT_A4)) selectedFormat = FORMAT_A4;
@@ -250,14 +254,17 @@ bool UpdateDrawMainMenu(Document *doc){
 
         DrawText("Rename Note", mX + 20, mY + 20, 20, WHITE);
 
-        GUITextBox((Rectangle){mX + 20, mY + 70, 360, 40}, renameBuffer, 64 , &isTypingRename);
+        GUITextBox((Rectangle){mX + 20, mY + 70, 360, 40}, renameBuffer, (int)sizeof(renameBuffer) - 1 , &isTypingRename);
 
         if (GUIButton((Rectangle){mX + 20, mY + 140, 170, 40}, "Cancel", false)){
             showRenameModal = false;
         }
         if (GUIButton((Rectangle){mX + 210, mY + 140, 170,40}, "Save", false)){
-            strncpy(libraryIdx.entries[renameTargetIndex].title, renameBuffer, 64);
-            RenameInNotebook("Library.ntzbook", renameTargetIndex, renameBuffer);
+            if(renameTargetIndex >= 0 && renameTargetIndex < libraryIdx.count){
+                strncpy(libraryIdx.entries[renameTargetIndex].title, renameBuffer, 64);
+                libraryIdx.entries[renameTargetIndex].title[sizeof(libraryIdx.entries[renameTargetIndex].title) - 1] = '\0';
+                RenameInNotebook("Library.ntzbook", renameTargetIndex, renameBuffer);
+            }
             showRenameModal = false;
         }
     }

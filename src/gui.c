@@ -44,7 +44,9 @@ void GUISlider(Rectangle bounds, float *value, float minValue, float maxValue){
     DrawRectangleRoundedLinesEx(bounds, 1.0f, 10, 1.5f, (Color){90, 90, 95, 255});
 
     //filled portion
-    float currentNorm = (*value - minValue) / (maxValue - minValue);
+    float currentNorm = (maxValue > minValue) ? ((*value - minValue) / (maxValue - minValue)) : 0.0f;
+    if(currentNorm < 0.0f) currentNorm = 0.0f;
+    if(currentNorm > 1.0f) currentNorm = 1.0f;
     if(currentNorm > 0.02f){
         Rectangle fillRec = {bounds.x, bounds.y, bounds.width * currentNorm, bounds.height};
         DrawRectangleRounded(fillRec, 1.0f, 10, (Color){70, 130, 180, 255});
@@ -95,7 +97,7 @@ bool GUITextBox(Rectangle bounds, char *text, int maxChars, bool *isActive){
     DrawText(text, bounds.x + 10, bounds.y + (bounds.height - 20) / 2, 20, WHITE);
 
     //blinking cursor
-    if(*isActive && ((int)(GetTime() * 2) % 2 == 0)){
+    if(guiInputEnabled && *isActive && ((int)(GetTime() * 2) % 2 == 0)){
         int textWidth = MeasureText(text, 20);
         DrawText("_", bounds.x + 10 + textWidth, bounds.y + (bounds.height - 20) / 2, 20, LIGHTGRAY);
     }
@@ -112,13 +114,16 @@ void GUILoading(int progress, int total){
     BeginDrawing();
     DrawRectangleRounded((Rectangle){barX, barY, boxW, boxH},0.2f, 16, DARKGRAY);
     //DrawText(TextFormat("%d/%d",progress, total),GetScreenWidth()/2, GetScreenHeight()/2, 20, WHITE);
-    DrawText("Loading Document",(GetScreenWidth() - MeasureText("LoadingDocument", 20))/2.0f, currentY, 20, WHITE);
+    DrawText("Loading Document",(GetScreenWidth() - MeasureText("Loading Document", 20))/2.0f, currentY, 20, WHITE);
     currentY += 50;
 
     DrawRectangleRounded((Rectangle){barX + 20, currentY, 260,16 },1.0f, 10, DARKGRAY);
     DrawRectangleRoundedLinesEx((Rectangle){barX + 20, currentY, 260,16 },1.0f, 10,1.5f, WHITE);
 
-    float filledX = 260 * ((float)progress / total);
+    float ratio = (total > 0) ? ((float)progress / (float)total) : 0.0f;
+    if (ratio < 0.0f) ratio = 0.0f;
+    if (ratio > 1.0f) ratio = 1.0f;
+    float filledX = 260.0f * ratio;
     DrawRectangleRounded((Rectangle){barX + 20, currentY, filledX,16 },1.0f, 10, GREEN);
 
 

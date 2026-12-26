@@ -66,6 +66,11 @@ int *draggedPage, float *dragOffsetY, float *currentPressure, BindState *listeni
     if(virtualMousePos.y < (barY + barHeight) && !settings->showSettings){
         guiClicked = true;
     }
+
+    if(doc->isTyping && doc->activeBrush != BRUSH_TEXT){
+        doc->isTyping = false;
+        doc->isDrawing = false;
+    }
     //updating the active brush
 
     SetActiveBrush(doc->activeBrush);
@@ -164,13 +169,12 @@ int main(void){
         bool hardwareActivity = (
             GetMouseDelta().x != 0.0f || GetMouseDelta().y !=0.0f ||
             GetMouseWheelMove() != 0.0f ||
-            GetKeyPressed() !=0 || GetCharPressed() !=0 ||
             IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) ||
             IsMouseButtonPressed(MOUSE_BUTTON_MIDDLE) ||
             doc->isDrawing || draggedPage != -1 || settings.showSettings
         );
 
-        bool cursorBlinking = (doc->activeBrush == BRUSH_TEXT && doc->isDrawing);
+        bool cursorBlinking = (doc->activeBrush == BRUSH_TEXT && doc->isTyping);
 
         if(hardwareActivity || cursorBlinking || isStartup || Async_IsBusy() || waitingForMenuRefresh){
             isStartup = false;
@@ -279,9 +283,7 @@ int main(void){
     ClearCommandHistory();
     UnloadTexture(doc->brushTex);
     UnloadTexture(doc->pencilTex);
-    if(Async_IsBusy()){
-        DrawText("Saving...",20, VIRTUAL_HEIGHT - 30, 18, LIGHTGRAY);
-    }
+
     FreeDocument(doc);
     free(doc);
     free(settings.pallete);
