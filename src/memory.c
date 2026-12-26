@@ -1,5 +1,6 @@
 #include "include/memory.h"
 #include "include/memory_arena.h"
+#include "include/command_system.h"
 #include "include/rlgl.h"
 #include "include/raymath.h"
 #include <math.h>
@@ -175,19 +176,12 @@ void FreePage(Page *page){
     free(page->layers);
 }
 void DeleteActivePage(Document *doc){
-    if(doc->pageCount <= 1) return;
-    int p = doc->activePage;
-    FreePage(&doc->pages[p]);
-    for(int i = p; i < doc->pageCount - 1; i++)
-        doc->pages[i] = doc->pages[i + 1];
-    doc->pageCount--;
-    if(doc->activePage >= doc->pageCount)
-        doc->activePage = doc->pageCount - 1;
-
+    DeletePageAtIndex(doc, doc->activePage);
 }
 
 void DeleteActiveLayer(Page *page){
     if(page->layerCount <= 1) return;
+    ClearCommandHistory();
     int al = page->activeLayer;
     FreeLayer(&page->layers[al]);
     for(int i = al; i < page->layerCount - 1; i++)
@@ -260,7 +254,7 @@ void AddStrokeToTile(Tile *tile, int strokeIndex){
 
 void InsertPageAtIndex(Document *doc, int index){
     if(index < 0 || index > doc->pageCount) return;
-
+    ClearCommandHistory();
     //extending the capacity when needed
     if (doc->pageCount >= doc->pageCapacity){
         doc->pageCapacity = doc->pageCapacity == 0 ? 4 : doc->pageCapacity * 2;
@@ -283,7 +277,7 @@ void InsertPageAtIndex(Document *doc, int index){
 void DeletePageAtIndex(Document *doc, int index){
     //preventing to delete the page if its the only one
     if(doc->pageCount <= 1 || index < 0 || index >= doc->pageCount) return;
-
+    ClearCommandHistory();
     FreePage(&doc->pages[index]);
 
     //shifting pages to the left

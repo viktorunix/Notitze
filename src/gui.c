@@ -72,7 +72,7 @@ bool GUITextBox(Rectangle bounds, char *text, int maxChars, bool *isActive){
     if(guiInputEnabled && *isActive){
         int key = GetCharPressed();
         while(key > 0){
-            if((key >=32) && (key <= 125) && (strlen(text) < maxChars)){
+            if ((key >= 32) && (key <= 125) && maxChars > 0 && (strlen(text) < (size_t)maxChars)) {
                 int len = strlen(text);
                 text[len] = (char)key;
                 text[len+1] = '\0';

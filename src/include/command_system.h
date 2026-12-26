@@ -20,8 +20,8 @@ typedef struct{
 
 void InitCommandSystem(void);
 void ClearCommandHistory(void);
-void PushDrawCommand(int page, int layer, Stroke *stroke);
-void PushEraseCommand(int page, int layer, Stroke *stroke, int index);
+void PushDrawCommand(int page, int layer,const Stroke *stroke, int index);
+void PushEraseCommand(int page, int layer,const Stroke *stroke, int index);
 void UndoCommand(Document *doc);
 void RedoCommand(Document *doc);
 #endif

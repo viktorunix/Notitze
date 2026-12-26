@@ -6,6 +6,7 @@
 #include "include/raylib.h"
 #include "include/renderer.h"
 #include "include/async_worker.h"
+#include "include/binary_io.h"
 
 const char* KeyToString(int key){
     if (key == 0) return "NONE";
@@ -25,9 +26,21 @@ const char* KeyToString(int key){
         default:
             if(key >=32 && key <= 126)
                 return TextFormat("%c", key);
-                return "?";
+            return "?";
     }
 }
+static float ClampFinite(float v, float lo, float hi, float fallback){
+    if(!isfinite(v)) return fallback;
+    if(v < lo) return lo;
+    if(v > hi) return hi;
+    return v;
+}
+
+#define SETTINGS_MAGIC "STZ2"
+#define SETTINGS_VERSION 2u
+#define PALETTE_SIZE 5u
+
+
 void SettingsBinds(BindState *listeningForBind, Settings *settings){
     if(*listeningForBind != BIND_NONE){
         int pressedKey = GetKeyPressed();
@@ -171,41 +184,150 @@ void SaveSettings(Settings settings){
     FILE *file = fopen("settings.stz", "wb");
     if(!file) return;
 
-    char magic[6] = "NTZSTZ";
-    fwrite(magic, sizeof(char), 6, file);
-    fwrite(&settings.binds, sizeof(Keybinds), 1, file);
-    fwrite(&settings.showSettings, sizeof(bool), 1, file);
-    fwrite(&settings.selectedColorIndex, sizeof(int), 1, file);
-    fwrite(&settings.currentBrushThickness, sizeof(float), 1, file);
-    fwrite(settings.pallete,  sizeof(Color),5, file);
+    fwrite(SETTINGS_MAGIC, 1, 4, file);
+    BinWriteU32(file, SETTINGS_VERSION);
+
+    BinWriteI32(file, settings.binds.keyPen);
+    BinWriteI32(file, settings.binds.keyHigh);
+    BinWriteI32(file, settings.binds.keyLine);
+    BinWriteI32(file, settings.binds.keyRect);
+    BinWriteI32(file, settings.binds.keyCircle);
+    BinWriteI32(file, settings.binds.keySave);
+    BinWriteI32(file, settings.binds.keyLoad);
+    BinWriteI32(file, settings.binds.keyUndo);
+    BinWriteI32(file, settings.binds.keyDel);
+
+    BinWriteI32(file, settings.selectedColorIndex);
+    BinWriteF32(file, settings.currentBrushThickness);
+    BinWriteF32(file, settings.smoothingFactor);
+
+    BinWriteU32(file, PALETTE_SIZE);
+    for(uint32_t i = 0; i < PALETTE_SIZE; i++){
+        Color c = settings.pallete ? settings.pallete[i] : BLACK;
+        BinWriteU8(file, c.r);
+        BinWriteU8(file, c.g);
+        BinWriteU8(file, c.b);
+        BinWriteU8(file, c.a);
+    }
+
+    BinWriteU32(file, (uint32_t)BRUSH_NUMBER);
+    for(int i = 0; i < BRUSH_NUMBER; i++){
+        float thick = settings.currentBrushThicknesses ? settings.currentBrushThicknesses[i] : 5.0f;
+        BinWriteF32(file, thick);
+    }
+    for(int i = 0; i < BRUSH_NUMBER; i++){
+        int colIdx = settings.currentBrushColors ? settings.currentBrushColors[i] : 0;
+        BinWriteI32(file, colIdx);
+    }
 
     fclose(file);
 }
 bool LoadSettings(Settings *settings){
+    if(!settings) return false;
     FILE *file = fopen("settings.stz", "rb");
     if(!file) return false;
 
-    char magic[6];
+    char magic[4];
+    uint32_t version = 0;
+    if(fread(magic, 1, 4, file) != 4 || memcmp(magic, SETTINGS_MAGIC, 4)!=0 ||
+        !BinReadU32(file, &version) || version != SETTINGS_VERSION){
+            fclose(file);
+            return false;
+    }
 
+    Keybinds binds = settings->binds;
+    int32_t selectedColor = settings->selectedColorIndex;
+    float brushThick = settings->currentBrushThickness;
+    float smoothing = settings->smoothingFactor;
 
-    if(fread(magic, sizeof(char), 6, file) != 6 || memcmp(magic, "NTZSTZ", 6)){
+    bool ok = BinReadI32(file, &binds.keyPen) &&
+            BinReadI32(file, &binds.keyHigh) &&
+            BinReadI32(file, &binds.keyLine) &&
+            BinReadI32(file, &binds.keyRect) &&
+            BinReadI32(file, &binds.keyCircle) &&
+            BinReadI32(file, &binds.keySave) &&
+            BinReadI32(file, &binds.keyLoad) &&
+            BinReadI32(file, &binds.keyUndo)  &&
+            BinReadI32(file, &binds.keyDel) &&
+            BinReadI32(file, &selectedColor) &&
+            BinReadF32(file, &brushThick) &&
+            BinReadF32(file, &smoothing);
+    if(!ok) {
+        fclose(file);
+        return false;
+    }
+    uint32_t palCount = 0;
+    if(!BinReadU32(file, &palCount) || palCount > 64){
+        fclose(file);
+        return false;
+    }
+    if(!settings->pallete){
+        settings->pallete = (Color *)malloc(PALETTE_SIZE * sizeof(Color));
+        if(!settings->pallete){
+            fclose(file);
+            return false;
+        }
+    }
+    for(uint32_t i = 0; i < palCount; i++){
+        uint8_t r, g, b, a;
+        if(!BinReadU8(file, &r) || !BinReadU8(file, &g) ||
+            !BinReadU8(file, &b) || !BinReadU8(file, &a)){
+
+                fclose(file);
+                return false;
+        }
+        if(i < PALETTE_SIZE){
+            settings->pallete[i] = (Color){r,g,b,a};
+        }
+    }
+
+    uint32_t brushCount = 0;
+    if(!BinReadU32(file, &brushCount) || brushCount > 64){
         fclose(file);
         return false;
     }
 
-    fread(&settings->binds, sizeof(Keybinds), 1, file);
-
-    fread(&settings->showSettings, sizeof(bool), 1, file);
-    fread(&settings->selectedColorIndex, sizeof(int), 1, file);
-    fread(&settings->currentBrushThickness, sizeof(float),1, file);
-
-    if(!settings->pallete)
-        settings->pallete = (Color *)malloc(5 * sizeof(Color));
-    fread(settings->pallete, sizeof(Color), 5, file);
 
 
-    printf("%c\n", settings->pallete[2].a);
-    fclose(file);
-    return true;
+    if (!settings->currentBrushThicknesses) {
+            settings->currentBrushThicknesses = (float *)malloc(BRUSH_NUMBER * sizeof(float));
+        }
+        if (!settings->currentBrushColors) {
+            settings->currentBrushColors = (int *)malloc(BRUSH_NUMBER * sizeof(int));
+        }
+        if (!settings->currentBrushThicknesses || !settings->currentBrushColors) {
+            fclose(file);
+            return false;
+        }
+        for (uint32_t i = 0; i < brushCount; i++) {
+            float t = 5.0f;
+            if (!BinReadF32(file, &t)) {
+                fclose(file);
+                return false;
+            }
+            if (i < (uint32_t)BRUSH_NUMBER) {
+                settings->currentBrushThicknesses[i] = ClampFinite(t, 1.0f, 99.0f, 5.0f);
+            }
+        }
+        for (uint32_t i = 0; i < brushCount; i++) {
+            int32_t c = 0;
+            if (!BinReadI32(file, &c)) {
+                fclose(file);
+                return false;
+            }
+            if (i < (uint32_t)BRUSH_NUMBER) {
+                if (c < 0 || c >= (int32_t)PALETTE_SIZE) c = 0;
+                settings->currentBrushColors[i] = c;
+            }
+        }
+
+        settings->binds = binds;
+        settings->showSettings = false;
+        settings->selectedColorIndex = (selectedColor >= 0 && selectedColor < (int32_t)PALETTE_SIZE) ? selectedColor : 0;
+        settings->currentBrushThickness = ClampFinite(brushThick, 1.0f, 99.0f, 3.0f);
+        settings->smoothingFactor = ClampFinite(smoothing, 0.05f, 1.0f, 0.25f);
+
+        fclose(file);
+        return true;
 
 }

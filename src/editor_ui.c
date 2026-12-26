@@ -206,7 +206,9 @@ void GUILayerPanel(Document *doc, Stroke *currentStroke){
             thumbCam.offset = (Vector2){thumbRec.x, thumbRec.y};
             thumbCam.zoom = thumbRec.width / doc->pageWidth;
             BeginMode2D(thumbCam);
-            RenderStroke(*doc, currentStroke, 0);
+            BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
+            RenderStroke(doc, currentStroke, 0);
+            EndBlendMode();
             EndMode2D();
             EndScissorMode();
         }

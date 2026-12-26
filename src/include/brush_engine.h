@@ -3,9 +3,10 @@
 #include "raylib.h"
 #include "document.h"
 #include "raymath.h"
-#include "gui.h"
+
 
 StrokeAABB CalculateStrokeAABB(Stroke *stroke);
 Color Premultiply(Color c);
-void RenderStroke(Document doc, Stroke *stroke, float pageYOffset);
+
+void RenderStroke(const Document *doc,const Stroke *stroke, float pageYOffset);
 #endif

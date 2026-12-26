@@ -37,11 +37,16 @@ static void Eraser_OnDrag(Document *doc, Vector2 pos, float pressure) {
 
     if (activeLayer->tiles != NULL) {
 
-        int startCol = (int)floor((eMinX * doc->renderScale) / TILE_SIZE);
-        int endCol   = (int)floor((eMaxX * doc->renderScale) / TILE_SIZE);
-        int startRow = (int)floor((eMinY * doc->renderScale) / TILE_SIZE);
-        int endRow   = (int)floor((eMaxY * doc->renderScale) / TILE_SIZE);
-
+        TileRange eraserRange = GetTileRange(
+            (StrokeAABB){eMinX, eMinY, eMaxX, eMaxY},
+            doc->renderScale,
+            activeLayer->gridCols,
+            activeLayer->gridRows
+        );
+        int startCol = eraserRange.startCol;
+        int endCol   = eraserRange.endCol;
+        int startRow = eraserRange.startRow;
+        int endRow   = eraserRange.endRow;
         if (startCol < 0) startCol = 0; if (startRow < 0) startRow = 0;
         if (endCol >= activeLayer->gridCols) endCol = activeLayer->gridCols - 1;
         if (endRow >= activeLayer->gridRows) endRow = activeLayer->gridRows - 1;

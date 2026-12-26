@@ -286,7 +286,7 @@ void GUIPage(Document *doc, Stroke *currentStroke, int p, int pageYOffset, Camer
 
         if(doc->isDrawing && p == doc->activePage && l == page->activeLayer){
             BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
-            RenderStroke(*doc, currentStroke, pageYOffset);
+            RenderStroke(doc, currentStroke, pageYOffset);
             EndBlendMode();
         }
     }
@@ -496,7 +496,7 @@ void BakeTile(Document *doc, Layer *layer, int col, int row){
     BeginMode2D(tileCam);
     BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
     for(int idx = 0; idx < tile->strokeCount; idx++){
-        RenderStroke(*doc, &layer->strokes[tile->strokeIndices[idx]], 0);
+        RenderStroke(doc, &layer->strokes[tile->strokeIndices[idx]], 0);
     }
     EndBlendMode();
     EndMode2D();
@@ -512,7 +512,7 @@ void BakeStrokeToTile(Document *doc, Tile *tile, Stroke *stroke, int col, int ro
 
     BeginMode2D(tileCam);
     BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
-    RenderStroke(*doc, stroke, 0);
+    RenderStroke(doc, stroke, 0);
     EndBlendMode();
     EndMode2D();
     EndTextureMode();

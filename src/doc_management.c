@@ -13,6 +13,7 @@ void MoveActivePageUp(Document *doc){
         doc->pages[doc->activePage] = doc->pages[doc->activePage - 1];
         doc->pages[doc->activePage - 1] = temp;
         doc->activePage--;
+        ClearCommandHistory();
     }
 }
 
@@ -22,10 +23,12 @@ void MoveActivePageDown(Document *doc){
         doc->pages[doc->activePage] = doc->pages[doc->activePage + 1];
         doc->pages[doc->activePage + 1] = temp;
         doc->activePage++;
+        ClearCommandHistory();
     }
 }
 
 void FinishStroke(Stroke *currentStroke, Document *doc){
+
     if(currentStroke->type == BRUSH_PEN || currentStroke->type == BRUSH_PENCIL || currentStroke->type == BRUSH_HIGHLIGHTER){
         float rdpTolerance = 0.25f;
         SimplifyStroke(currentStroke, rdpTolerance);
@@ -45,15 +48,15 @@ void FinishStroke(Stroke *currentStroke, Document *doc){
     }
     ResetArena(&activeStrokeArena);
     bool validPage = (doc->activePage >= 0 && doc->activePage < doc->pageCount);
-    if(validPage && (currentStroke->type <= BRUSH_PENCIL && currentStroke->pointCount > 1) ||
+    if(validPage && ((currentStroke->type <= BRUSH_PENCIL && currentStroke->pointCount > 1) ||
        (currentStroke->type >= BRUSH_LINE && currentStroke->pointCount == 2) ||
-        (currentStroke->type == BRUSH_TEXT && currentStroke->pointCount == 1)){
+        (currentStroke->type == BRUSH_TEXT && currentStroke->pointCount == 1))){
 
         Page* activePage = &doc->pages[doc->activePage];
         if(activePage->activeLayer >= 0 && activePage->activeLayer < activePage->layerCount){
             Layer *activeLayer = &activePage->layers[activePage->activeLayer];
             AddStrokeToLayer(activeLayer, *currentStroke);
-            PushDrawCommand(doc->activePage, activePage->activeLayer, currentStroke);
+            PushDrawCommand(doc->activePage, activePage->activeLayer, currentStroke, activeLayer->strokeCount - 1);
 
             StrokeAABB bounds = CalculateStrokeAABB(currentStroke);
             if(activeLayer->tiles != NULL && activeLayer->gridCols >0 && activeLayer->gridRows > 0){
@@ -80,7 +83,8 @@ void FinishStroke(Stroke *currentStroke, Document *doc){
 }
 
 void MovePageToIndex(Document *doc, int fromIndex, int toIndex){
-    if(fromIndex == toIndex) return;
+    if(fromIndex < 0 || fromIndex >= doc->pageCount || fromIndex == toIndex) return;
+    ClearCommandHistory();
     if(toIndex < 0) toIndex = 0;
     if(toIndex >= doc->pageCount) toIndex = doc->pageCount - 1;
 

@@ -1,5 +1,6 @@
 #include "include/file_saving.h"
 #include "include/command_system.h"
+#include "include/binary_io.h"
 #include "include/memory.h"
 #include "include/raylib.h"
 #include <stddef.h>
@@ -10,58 +11,19 @@
 #define MAX_PATH 1024
 #endif
 
-static void WriteU8(FILE *f, uint8_t v){
-    fwrite(&v,1, 1, f);
-}
-static void WriteU32(FILE*f, uint32_t v){
-    uint8_t b[4] = {
-        v & 0xFF,
-        (v >> 8) & 0xFF,
-        (v >> 16) & 0xFF,
-        (v >> 24) & 0xFF
-    };
-    fwrite(b, 1, 4, f);
-}
-static void WriteI32(FILE *f, int32_t v){
-    WriteU32(f, (uint32_t)v);
-}
-static void WriteF32(FILE *f, float v){
-    uint32_t bits;
-    memcpy(&bits, &v, sizeof(bits));
-    WriteU32(f, bits);
-}
 
-static uint8_t ReadU8(FILE *f){
-    uint8_t v = 0;
-    fread(&v, 1, 1, f);
-    return v;
-}
-static uint32_t ReadU32(FILE *f){
-    uint8_t b[4] = {0};
-    fread(b, 1, 4, f);
-    return (uint32_t)b[0] |
-        ((uint32_t)b[1] << 8) |
-        ((uint32_t)b[2] << 16) |
-        ((uint32_t)b[3] << 24);
-}
-static bool ReadU32Safe(FILE *f, uint32_t *out){
-    uint8_t b[4];
-    if(fread(b,1,4,f) != 4) return false;
-    *out = (uint32_t)b[0] |
-        ((uint32_t)b[1] << 8) |
-        ((uint32_t)b[2] << 16) |
-        ((uint32_t)b[3] << 24);
-    return true;
-}
-static int32_t ReadI32(FILE *f){
-    return (int32_t)ReadU32(f);
-}
-static float ReadF32(FILE *f){
-    uint32_t bits = ReadU32(f);
-    float v = 0.0f;
-    memcpy(&v, &bits, sizeof(v));
-    return v;
-}
+
+static void WriteU8(FILE *f, uint8_t v)  { BinWriteU8(f, v); }
+static void WriteU32(FILE *f, uint32_t v){ BinWriteU32(f, v); }
+static void WriteI32(FILE *f, int32_t v) { BinWriteI32(f, v); }
+static void WriteF32(FILE *f, float v)   { BinWriteF32(f, v); }
+
+static bool ReadU32Safe(FILE *f, uint32_t *out) { return BinReadU32(f, out); }
+static uint8_t ReadU8(FILE *f)   { uint8_t v = 0;  BinReadU8(f, &v);  return v; }
+static uint32_t ReadU32(FILE *f) { uint32_t v = 0; BinReadU32(f, &v); return v; }
+static int32_t ReadI32(FILE *f)  { int32_t v = 0;  BinReadI32(f, &v); return v; }
+static float ReadF32(FILE *f)    { float v = 0.0f; BinReadF32(f, &v); return v; }
+
 static void CopyBytes(FILE *src, FILE *dst, uint32_t size){
     char buffer[4096];
     uint32_t remaining = size;
