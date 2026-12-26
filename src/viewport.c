@@ -1,7 +1,7 @@
 #include "include/viewport.h"
 #include "include/raymath.h"
+#include "include/config.h"
 
-#define PAGE_GAP 60
 
 void InitViewport(Viewport* vp, float pageWidth) {
     vp->camera = (Camera2D){0};
@@ -23,7 +23,7 @@ void UpdateViewportMath(Viewport* vp, Document* doc, Vector2 mousePos, bool guiC
         vp->camera.zoom += (wheel * 0.125f);
         if(vp->camera.zoom < 0.25f) vp->camera.zoom = 0.25f;
         if(vp->camera.zoom > 5.0f) vp->camera.zoom = 5.0f;
-        
+
         // Re-calculate world pos after zoom is applied
         vp->mouseWorldPos = GetScreenToWorld2D(mousePos, vp->camera);
     }
@@ -31,7 +31,7 @@ void UpdateViewportMath(Viewport* vp, Document* doc, Vector2 mousePos, bool guiC
     // 2. Calculate Page Mapping (Panning Math)
     vp->hoveredPage = (int)(vp->mouseWorldPos.y / (doc->pageHeight + PAGE_GAP));
     if(vp->mouseWorldPos.y < 0) vp->hoveredPage = -1;
-    
+
     float localMouseY = vp->mouseWorldPos.y - (vp->hoveredPage * (doc->pageHeight + PAGE_GAP));
     vp->localMousePos = (Vector2){vp->mouseWorldPos.x, localMouseY};
 

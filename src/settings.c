@@ -1,5 +1,6 @@
 #include "include/settings.h"
 #include "include/command_system.h"
+#include "include/config.h"
 #include "include/file_saving.h"
 #include "include/gui.h"
 #include "include/raylib.h"
@@ -70,7 +71,7 @@ void InputHandler(Document *doc, Settings *settings, BindState *listeningForBind
     }
 }
 void SettingsPage(Document *doc,Settings *settings, BindState *listeningForBind){
-    DrawRectangle(0,0, 1400, 900, (Color){0,0,0,150});
+    DrawRectangle(0,0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT, (Color){0,0,0,150});
 
     int boxW = 800;
     int boxH = 500;
@@ -193,110 +194,18 @@ bool LoadSettings(Settings *settings){
     }
 
     fread(&settings->binds, sizeof(Keybinds), 1, file);
-    //printf("daaa\n");
+
     fread(&settings->showSettings, sizeof(bool), 1, file);
     fread(&settings->selectedColorIndex, sizeof(int), 1, file);
     fread(&settings->currentBrushThickness, sizeof(float),1, file);
-    printf("daaa\n");
+
     if(!settings->pallete)
         settings->pallete = (Color *)malloc(5 * sizeof(Color));
     fread(settings->pallete, sizeof(Color), 5, file);
-    printf("daaa\n");
+
 
     printf("%c\n", settings->pallete[2].a);
     fclose(file);
     return true;
 
-}
-bool GUIHeaderDock(Document *doc, Settings *settings, Vector2 mousePos){
-    int barWidth = 1100;
-    int barHeight = 140;
-    int barY = 20;
-    int barX = (1400 - barWidth) / 2;
-    Rectangle uiBounds = { (float)barX, (float)barY, (float)barWidth, (float)barHeight};
-
-    DrawRectangleRounded((Rectangle){barX + 5, barY + 5, barWidth, barHeight}, 0.2f, 16, (Color){0,0,0,100});
-
-    DrawRectangleRounded(uiBounds, 0.2f, 16, (Color){35,35,40, 245});
-    DrawRectangleRoundedLinesEx(uiBounds, 0.2f, 16, 2.0f, (Color){60,60,65,255});
-
-    int btnH = 46;
-    int gap = 15;
-
-    //row 1
-    int r1Width = 1000;
-    int curX = barX + (barWidth - r1Width) / 2;
-    int curY = barY + 15;
-
-    if(GUIButton((Rectangle){curX, curY, 70, btnH}, "Pen", doc->activeBrush == BRUSH_PEN)) doc->activeBrush = BRUSH_PEN;
-    curX += 70 + gap;
-    if(GUIButton((Rectangle){curX, curY, 90, btnH}, "Pencil", doc->activeBrush == BRUSH_PENCIL)) doc->activeBrush = BRUSH_PENCIL;
-    curX += 90 + gap;
-    if(GUIButton((Rectangle){curX, curY, 70, btnH}, "High", doc->activeBrush == BRUSH_HIGHLIGHTER)) doc->activeBrush = BRUSH_HIGHLIGHTER;
-    curX += 70 + gap;
-    if(GUIButton((Rectangle){curX, curY, 70, btnH}, "Line", doc->activeBrush == BRUSH_LINE)) doc->activeBrush = BRUSH_LINE;
-    curX += 70 + gap;
-    if(GUIButton((Rectangle){curX, curY, 70, btnH}, "Rect", doc->activeBrush == BRUSH_RECTANGLE)) doc->activeBrush = BRUSH_RECTANGLE;
-    curX += 70 + gap;
-    if(GUIButton((Rectangle){curX, curY, 80, btnH}, "Circle", doc->activeBrush == BRUSH_CIRCLE)) doc->activeBrush = BRUSH_CIRCLE;
-    curX += 80 + gap;
-    if(GUIButton((Rectangle){curX, curY, 80, btnH}, "Eraser", doc->activeBrush == BRUSH_ERASER)) doc->activeBrush = BRUSH_ERASER;
-    curX += 80 + gap;
-    if(GUIButton((Rectangle){curX, curY, 100, btnH}, "TextBox", doc->activeBrush == BRUSH_TEXT)) doc->activeBrush = BRUSH_TEXT;
-    curX += 100 + 30;
-
-    for(int i = 0; i < 5; i++){
-        Vector2 center = {curX + 20, curY + btnH / 2.0f};
-        if(!settings->showSettings && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)){
-            if(CheckCollisionPointCircle(mousePos, center, 20.0f)) settings->currentBrushColors[settings->currentBrushColorsIndex] = i;
-
-        }
-        if(i == settings->currentBrushColors[settings->currentBrushColorsIndex]) DrawCircleV(center, 24, WHITE);
-        DrawCircleV(center, 20, settings->pallete[i]);
-        DrawCircleLines(center.x, center.y, 20, (Color){0,0,0,100});
-        curX+=45;
-    }
-
-
-    //row 2
-    int r2Width = 1000;
-    curX = barX + 20;
-    curY = barY + 15 + btnH + 15;
-
-    DrawText("Brush Size", curX , curY , 20, LIGHTGRAY);
-    //curX += 110 + gap;
-    GUISlider((Rectangle){curX, curY + 30, 100, 16}, &settings->currentBrushThicknesses[settings->currentBrushThicknessIndex], 1.0f, 99.0f);
-
-
-    curX +=120 + gap;
-    if(GUIButton((Rectangle){curX, curY, 80, btnH}, "Home", false)){
-        Async_SaveToNotebook("Library.ntzbook", doc);
-        return true;
-    }
-    curX += 80 + gap;
-
-    if(GUIButton((Rectangle){curX, curY, 100, btnH}, "Exp NTZ", false)){
-        const char *path = ShowSaveFileDialog();
-        if(path) Async_SaveDocumentBinary(path, doc);
-    }
-    curX += 100 + gap;
-    if(GUIButton((Rectangle){curX, curY, 100, btnH}, "Exp PNG", false)){
-        doc->pendingAction = (PendingAction){ACT_EXPORT_PNG, doc->activePage};
-    }
-    curX += 100 + gap;
-    if(GUIButton((Rectangle){curX, curY, 80, btnH}, "Import", false)){
-        const char *path = ShowOpenFileDialog();
-        if(path){
-            LoadDocumentBinary(path, doc);
-            doc->notebookIndex = -1;
-        }
-    }
-    curX += 80 + gap;
-    if(GUIButton((Rectangle){curX, curY, 80, btnH}, "Undo", false)) UndoCommand(doc);
-    curX +=80 + gap;
-    if(GUIButton((Rectangle){curX, curY, 80, btnH}, "Redo", false)) RedoCommand(doc);
-    curX += 80 + gap;
-    if(GUIButton((Rectangle){curX, curY, 100, btnH}, "Settings", settings->showSettings)) settings->showSettings = !settings->showSettings;
-
-    return false;
 }

@@ -1,4 +1,5 @@
 #include "../include/brush_system.h"
+#include "../include/brush_engine.h"
 #include "../include/memory.h"
 #include "../include/doc_management.h"
 #include "../include/command_system.h"

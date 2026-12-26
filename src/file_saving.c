@@ -617,12 +617,6 @@ void SaveToNotebook(const char *notebookPath, Document *doc) {
     }
 }
 
-void CacheTexture(const char* filename, Texture2D texture){
-    FILE *f = fopen(filename, "wb");
-    fwrite(&texture, sizeof(Texture2D),1,f);
-    fclose(f);
-}
-
 const char *ShowExportPNGDialog(){
 #ifdef _WIN32
     static char filename[MAX_PATH] = "";

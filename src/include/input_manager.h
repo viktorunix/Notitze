@@ -33,7 +33,7 @@ typedef struct {
     bool isHardwareActive;
 } InputState;
 
-void PollInputState(InputState *state, Settings *settings, Camera2D camerra, bool guiHovered);
+void PollInputState(InputState *state, Settings *settings, Camera2D camera, bool guiHovered);
 void ProcessInputs(Document *doc, Viewport* vp, InputState* state, int* draggedPage, float* dragOffsetY);
 
 

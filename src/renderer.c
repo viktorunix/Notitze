@@ -1,14 +1,13 @@
 #include "include/renderer.h"
 #include "include/async_worker.h"
+#include "include/config.h"
 #include "include/document.h"
-#include "include/file_saving.h"
 #include "include/memory.h"
 #include "include/raylib.h"
 #include "include/raymath.h"
-#include "include/gui.h"
+#include "include/brush_engine.h"
 #include "include/brush_system.h"
-#include <sys/stat.h>
-#define PAGE_GAP 60
+
 
 
 void ManageTileMemory(Document *doc, Camera2D camera){
@@ -66,7 +65,6 @@ Texture2D GenerateSmoothBrush(void){
     int size = 128;
     Image img = GenImageColor(size, size, BLANK);
     float center = size/ 2.0f;
-    float radius = center - 2.0f;
     float feather = 20.0f;
     float solidRadius = center - feather;
     for(int y = 0; y < size; y++){
@@ -96,7 +94,6 @@ Texture2D GenerateSmoothBrush(void){
 void InitRenderer(Document* doc) {
     Texture2D softBrushTex = GenerateSmoothBrush();
     doc->brushTex = softBrushTex;
-    CacheTexture("penBrush", softBrushTex);
     Image pencilImage = GenImageColor(256, 256, BLANK);
     for(int y = 0; y < 256; y += 2){
         for(int x = 0; x < 256; x += 2){
@@ -219,84 +216,7 @@ void DrawPageBackground(Document *doc, BgPattern pattern, float pageYOffset){
         }
     }
 }
-void GUILayerPanel(Document *doc, Stroke currentStroke){
-    int barY = 20;
-    int barHeight = 140;
-    Page *aPage = &doc->pages[doc->activePage];
-    int pW = 300;
-    int pH = 60 + (aPage->layerCount * 125) + (aPage->layerCount > 1 ? 50 : 0);
-    int pX = 1400 - pW - 20;
-    int pY = barY + barHeight + 20;
 
-    DrawRectangleRounded((Rectangle){pX + 5, pY + 5, pW, pH}, 0.1f, 10, (Color){0,0,0,100});
-    DrawRectangleRounded((Rectangle){pX, pY, pW, pH}, 0.1f, 10, (Color){35,35,40, 245});
-    DrawRectangleRoundedLinesEx((Rectangle){pX, pY, pW, pH}, 0.1f, 10, 2.0f, (Color){60,60,65,255});
-
-    DrawText("Layers", pX + 20, pY + 18, 20, WHITE);
-    if(GUIButton((Rectangle){pX + pW -50, pY + 10, 35, 35}, "+", false)) AddLayerToPage(aPage, doc->pageWidth, doc->pageHeight, doc->renderScale);
-
-    int lY = pY + 60;
-    for(int l = aPage->layerCount - 1; l >=0; l--){
-        Layer *layer = &aPage->layers[l];
-        if(GUIButton((Rectangle){pX+10, lY + 45,35, 35}, layer->isVisible ? "O" : "-", layer->isVisible))
-            layer->isVisible= !layer->isVisible;
-
-        Rectangle thumbRec = {pX + 60, lY + 6, 80, 113};
-        DrawRectangleRec(thumbRec, RAYWHITE);
-
-        if(layer->tiles != NULL) {
-            BeginScissorMode(thumbRec.x, thumbRec.y, thumbRec.width, thumbRec.height);
-            BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
-
-            float logicalTileSize = TILE_SIZE / doc->renderScale;
-            float scaleX = thumbRec.width / doc->pageWidth;
-            float scaleY = thumbRec.height / doc->pageHeight;
-
-            for (int row = 0; row < layer->gridRows; row++) {
-                for (int col = 0; col < layer->gridCols; col++) {
-                    int tileIdx = (row * layer->gridCols) + col;
-                    Tile *tile = &layer->tiles[tileIdx];
-
-                    if (tile->isAllocated && tile->texture.id != 0) {
-                        float destX = thumbRec.x + (col * logicalTileSize * scaleX);
-                        float destY = thumbRec.y + (row * logicalTileSize * scaleY);
-                        float destW = logicalTileSize * scaleX;
-                        float destH = logicalTileSize * scaleY;
-
-                        Rectangle dest = {destX, destY, destW, destH};
-                        Rectangle src = {0, 0, (float)tile->texture.texture.width, -(float)tile->texture.texture.height};
-
-                        DrawTexturePro(tile->texture.texture, src, dest, (Vector2){0,0}, 0.0f, WHITE);
-                    }
-                }
-            }
-            EndBlendMode();
-            EndScissorMode();
-        }
-
-        if(doc->isDrawing && doc->activePage >= 0 && l == aPage->activeLayer){
-            BeginScissorMode(thumbRec.x, thumbRec.y, thumbRec.width, thumbRec.height);
-            Camera2D thumbCam = {0};
-            //thumbCam.target = (Vector2){0,0};
-            thumbCam.offset = (Vector2){thumbRec.x, thumbRec.y};
-            thumbCam.zoom = thumbRec.width / doc->pageWidth;
-            BeginMode2D(thumbCam);
-            RenderStroke(*doc, &currentStroke, 0);
-            EndMode2D();
-            EndScissorMode();
-        }
-
-        DrawRectangleLinesEx(thumbRec, 1.0f, LIGHTGRAY);
-
-        if(GUIButton((Rectangle){pX+155,lY+ 42, pW - 170,40}, TextFormat("Layer %d", l+1), aPage->activeLayer == l))
-            aPage->activeLayer = l;
-        lY+=125;
-    }
-    if(aPage->layerCount > 1){
-        if(GUIButton((Rectangle){pX + 10, lY + 5, pW - 20, 35}, "Delete Layer", false))
-            DeleteActiveLayer(aPage);
-    }
-}
 void RebakeAllLayers(Document *doc) {
     for(int p = 0; p < doc->pageCount; p++){
         Page *page = &doc->pages[p];
@@ -333,7 +253,7 @@ void RebakeAllLayers(Document *doc) {
         }
     }
 }
-void GUIPage(Document *doc, Stroke *currentStroke, int p, int pageYOffset, Camera2D camera, Vector2 mouseWorldPos){
+void GUIPage(Document *doc, Stroke *currentStroke, int p, int pageYOffset, Camera2D camera, Vector2 mouseWorldPos, bool allowInteraction){
     DrawRectangle(8, pageYOffset + 8, doc->pageWidth, doc->pageHeight, BLACK);
     DrawRectangle(0, pageYOffset, doc->pageWidth, doc->pageHeight, RAYWHITE);
     DrawPageBackground(doc, doc->pattern, pageYOffset);
@@ -371,7 +291,7 @@ void GUIPage(Document *doc, Stroke *currentStroke, int p, int pageYOffset, Camer
         }
     }
 
-    DrawRectangle(0, pageYOffset, doc->pageWidth, 40, (Color){200,200,200,255});
+    DrawRectangle(0, pageYOffset, doc->pageWidth, PAGE_HEADER_H, (Color){200,200,200,255});
     DrawText("|||", doc->pageWidth/2 - MeasureText("|||", 20)/ 2, pageYOffset + 10, 20, DARKGRAY);
 
     EndScissorMode();
@@ -380,16 +300,16 @@ void GUIPage(Document *doc, Stroke *currentStroke, int p, int pageYOffset, Camer
     int borderThickness = (p == doc->activePage) ? 4 : 1;
     DrawRectangleLinesEx((Rectangle){0, pageYOffset, doc->pageWidth, doc->pageHeight}, borderThickness, borderColor);
 
-    float btnX = doc->pageWidth + 20;
-    float btnY = pageYOffset + 20;
+    float btnX = doc->pageWidth + PAGE_ACTION_BTN_GAP;
+    float btnY = pageYOffset + PAGE_ACTION_BTN_GAP;
 
-    Rectangle btnBefore = {btnX, btnY, 110, 35};
-    Rectangle btnDelete = {btnX, btnY + 45, 110, 35};
-    Rectangle btnAfter = {btnX, btnY + 90, 110, 35};
+    Rectangle btnBefore = {btnX, btnY, PAGE_ACTION_BTN_W, PAGE_ACTION_BTN_H};
+    Rectangle btnDelete = {btnX, btnY + PAGE_ACTION_BTN_H + 10,PAGE_ACTION_BTN_W , PAGE_ACTION_BTN_H};
+    Rectangle btnAfter = {btnX, btnY + 2 * (PAGE_ACTION_BTN_H + 10), PAGE_ACTION_BTN_W, PAGE_ACTION_BTN_H};
 
-    bool hoverBefore = CheckCollisionPointRec(mouseWorldPos, btnBefore);
-    bool hoverDelete = CheckCollisionPointRec(mouseWorldPos, btnDelete);
-    bool hoverAfter = CheckCollisionPointRec(mouseWorldPos, btnAfter);
+    bool hoverBefore = allowInteraction && CheckCollisionPointRec(mouseWorldPos, btnBefore);
+    bool hoverDelete = allowInteraction && CheckCollisionPointRec(mouseWorldPos, btnDelete);
+    bool hoverAfter = allowInteraction && CheckCollisionPointRec(mouseWorldPos, btnAfter);
 
     DrawRectangleRounded(btnBefore, 0.4f, 10, hoverBefore ? (Color){70, 70, 70, 255} : (Color){45, 45, 45, 255});
     DrawRectangleRoundedLinesEx(btnBefore, 0.4f, 10, 1.5f, (Color){80,80,80, 255});
@@ -404,7 +324,7 @@ void GUIPage(Document *doc, Stroke *currentStroke, int p, int pageYOffset, Camer
     DrawRectangleRoundedLinesEx(btnAfter, 0.4f, 10, 1.5f, (Color){80, 80, 80, 255});
     DrawText("+ After", btnAfter.x + 25, btnAfter.y + 10, 15, hoverAfter ? WHITE : LIGHTGRAY);
 
-    if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
+    if (allowInteraction && IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
         if (hoverBefore) {
             doc->pendingAction = (PendingAction){ACT_INSERT_PAGE, p};
         } else if (hoverDelete && canDelete) {
@@ -436,11 +356,12 @@ void RenderWorkspace(Document *doc, Settings* settings, Camera2D camera,
     for(int p = startPage; p <= endPage; p++){
         if(p == draggedPage) continue;
         float pageYOffset = p * pageStride;
-        GUIPage(doc, &doc->tool.currentStroke, p, pageYOffset, camera, mouseWorldPos);
+        bool allowPageActions = !guiClicked && draggedPage== -1 && !doc->isDrawing && !doc->isTyping;
+        GUIPage(doc, &doc->tool.currentStroke, p, pageYOffset, camera, mouseWorldPos, allowPageActions);
     }
     if(endPage == doc->pageCount - 1){
         float btnY = doc->pageCount * pageStride - PAGE_GAP + 20;
-        Rectangle btnAddPage = {0.0f, btnY, doc->pageWidth, 50.0f};
+        Rectangle btnAddPage = {0.0f, btnY, doc->pageWidth, (float)PAGE_ADD_BTN_H};
         bool hoverAddPage = !guiClicked && draggedPage == -1 && CheckCollisionPointRec(mouseWorldPos, btnAddPage);
 
         DrawRectangleRounded(
@@ -478,7 +399,7 @@ void RenderWorkspace(Document *doc, Settings* settings, Camera2D camera,
         DrawRectangle(15, floatY + 15, doc->pageWidth, doc->pageHeight, (Color){0,0,0,100});
         DrawRectangle(0, floatY, doc->pageWidth, doc->pageHeight, RAYWHITE);
         DrawPageBackground(doc, doc->pattern, floatY);
-        DrawRectangle(0, floatY, doc->pageWidth, 40, SKYBLUE);
+        DrawRectangle(0, floatY, doc->pageWidth, PAGE_HEADER_H, SKYBLUE);
 
         BeginPageClipping(doc->pageWidth, doc->pageHeight, floatY, camera);
 
@@ -510,22 +431,7 @@ void RenderWorkspace(Document *doc, Settings* settings, Camera2D camera,
     }
     EndMode2D();
 }
-void RenderUI(Document *doc, Settings* settings, Vector2 mousePos,
-            BindState* listeningForBind, AppState *appState){
 
-    GUISetEnabled(!settings->showSettings);
-    if(GUIHeaderDock(doc, settings, mousePos)){
-        *appState = STATE_MENU;
-    }
-    if(doc->enableLayers && !settings->showSettings){
-        GUILayerPanel(doc, doc->tool.currentStroke);
-    }
-    if(settings->showSettings){
-        GUISetEnabled(true);
-        SettingsPage(doc, settings, listeningForBind);
-    }
-    GUISetEnabled(true);
-}
 void ExportPageToPNG(Document *doc, int pageIndex, const char *filepath){
     if(pageIndex < 0 || pageIndex >= doc->pageCount) return;
 

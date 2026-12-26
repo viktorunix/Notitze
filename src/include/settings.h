@@ -44,6 +44,5 @@ void InputHandler(Document *doc, Settings *settings, BindState *listeningForBind
 void SettingsPage(Document *doc, Settings *settings, BindState *listeningForBind);
 void SaveSettings(Settings settings);
 bool LoadSettings(Settings *settings);
-bool GUIHeaderDock(Document *doc, Settings *settings,Vector2 mousePos);
 
 #endif

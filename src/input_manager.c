@@ -2,15 +2,13 @@
 #include "include/brush_system.h"
 #include "include/doc_management.h"
 #include "include/raylib.h"
-#include "include/raymath.h"
 #include "include/tablet_support.h"
 #include "include/command_system.h"
-#define PAGE_GAP 60
+#include "include/config.h"
 
 
 
 void PollInputState(InputState *state, Settings *settings, Camera2D camera, bool guiHovered){
-    static Vector2 smoothedPos = {0};
     static float smoothedPressure = 0.0f;
 
     state->mouseScreenPos = GetMousePosition();
@@ -91,7 +89,7 @@ void ProcessInputs(Document *doc, Viewport* vp, InputState* state, int* draggedP
             isSnapped = false;
             doc->activePage = vp->hoveredPage;
 
-            if(vp->localMousePos.y <=40){
+            if(vp->localMousePos.y <=PAGE_HEADER_H){
                 *draggedPage = vp->hoveredPage;
                 *dragOffsetY = state->mouseWorldPos.y - (vp->hoveredPage * (doc->pageHeight + PAGE_GAP));
 

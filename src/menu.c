@@ -7,7 +7,7 @@
 #include "include/doc_management.h"
 #include <string.h>
 #include <stdio.h>
-
+#include "include/config.h"
 
 
 
@@ -43,7 +43,7 @@ bool UpdateDrawMainMenu(Document *doc){
     const int menuHeight = CTX_OPTION_COUNT * itemHeight;
 
     //top bar
-    DrawRectangle(0,0, 1400, 80, (Color){40,40,45,255});
+    DrawRectangle(0,0, VIRTUAL_WIDTH, 80, (Color){40,40,45,255});
     DrawText("Notitze - Library", 40, 25, 30, WHITE);
 
     //path breadcrumbs
@@ -90,7 +90,7 @@ bool UpdateDrawMainMenu(Document *doc){
                         if (exportPath != NULL && strlen(exportPath) > 0) {
 
                             Document *exportDoc = CreateEmptyDocument();
-                            LoadFromNotebook("Library.ntzbook", ctxMenu.targetDocIndex, exportDoc);
+                            LoadFromNotebook(NOTEBOOK_FILE, ctxMenu.targetDocIndex, exportDoc);
 
                             SaveDocumentBinary(exportPath, exportDoc);
 
@@ -109,7 +109,7 @@ bool UpdateDrawMainMenu(Document *doc){
     }
 
    //new document
-   if(!showNewModal && !ctxMenu.isActive && GUIButton((Rectangle){1400 - 180, 20, 140, 40}, "+ New Note", false)){
+   if(!showNewModal && !ctxMenu.isActive && GUIButton((Rectangle){VIRTUAL_WIDTH - 180, 20, 140, 40}, "+ New Note", false)){
        showNewModal = true;
        snprintf(newDocName, sizeof(newDocName), "Note %d", libraryIdx.count + 1);
        isTypingName = false;
@@ -132,8 +132,8 @@ bool UpdateDrawMainMenu(Document *doc){
            ctxMenu.position = GetMousePosition();
            ctxMenu.targetDocIndex = i;
 
-           if (ctxMenu.position.x + menuWidth > 1400) ctxMenu.position.x -= menuWidth;
-           if (ctxMenu.position.y + menuHeight > 900) ctxMenu.position.y -= menuHeight;
+           if (ctxMenu.position.x + menuWidth > VIRTUAL_WIDTH) ctxMenu.position.x -= menuWidth;
+           if (ctxMenu.position.y + menuHeight > VIRTUAL_HEIGHT) ctxMenu.position.y -= menuHeight;
        }
 
        DrawRectangleRounded(itemBounds, 0.1f, 8, isHovered ? (Color){60,60,65,255}:(Color){45,45,50,255});
@@ -155,26 +155,26 @@ bool UpdateDrawMainMenu(Document *doc){
 
        if(isHovered && IsMouseButtonReleased(MOUSE_BUTTON_LEFT)){
            if(!ignoreNextClick){
-                LoadFromNotebook("Library.ntzbook", i, doc);
+                LoadFromNotebook(NOTEBOOK_FILE, i, doc);
                 return true;
            }
        }
 
        // grid layout
        x += itemW + 30;
-       if(x > 1400 - itemW - 40){
+       if(x > VIRTUAL_WIDTH - itemW - 40){
            x = startX;
            y += itemH +30;
        }
    }
 
    if(showNewModal){
-       DrawRectangle(0,0, 1400, 900, (Color){0,0,0,150});
+       DrawRectangle(0,0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT, (Color){0,0,0,150});
 
        int mWidth = 420;
        int mHeight = 350;
-       int mX = (1400 - mWidth)/2;
-       int mY = (900 - mHeight) /2;
+       int mX = (VIRTUAL_WIDTH - mWidth)/2;
+       int mY = (VIRTUAL_HEIGHT - mHeight) /2;
 
        //background
        DrawRectangleRounded((Rectangle){mX, mY, mWidth, mHeight}, 0.1f, 10,(Color){40,40,45,255});
@@ -243,11 +243,11 @@ bool UpdateDrawMainMenu(Document *doc){
         }
    }
     if(showRenameModal){
-        DrawRectangle(0,0, 1400, 900, (Color){0,0,0,150});
+        DrawRectangle(0,0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT, (Color){0,0,0,150});
         int mWidth = 400;
         int mHeight = 200;
-        int mX = (1400 - mWidth) / 2;
-        int mY = (900 - mHeight) /2;
+        int mX = (VIRTUAL_WIDTH - mWidth) / 2;
+        int mY = (VIRTUAL_HEIGHT - mHeight) /2;
 
         DrawRectangleRounded((Rectangle){mX, mY, mWidth, mHeight}, 0.1f, 10, (Color){40,40,45,255});
         DrawRectangleRoundedLinesEx((Rectangle){mX, mY, mWidth, mHeight}, 0.1f, 19, 2.0f, (Color){80,80,85,255});
@@ -263,7 +263,7 @@ bool UpdateDrawMainMenu(Document *doc){
             if(renameTargetIndex >= 0 && renameTargetIndex < libraryIdx.count){
                 strncpy(libraryIdx.entries[renameTargetIndex].title, renameBuffer, 64);
                 libraryIdx.entries[renameTargetIndex].title[sizeof(libraryIdx.entries[renameTargetIndex].title) - 1] = '\0';
-                RenameInNotebook("Library.ntzbook", renameTargetIndex, renameBuffer);
+                RenameInNotebook(NOTEBOOK_FILE, renameTargetIndex, renameBuffer);
             }
             showRenameModal = false;
         }
