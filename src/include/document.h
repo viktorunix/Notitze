@@ -3,9 +3,9 @@
 #include "raylib.h"
 #include "brush.h"
 #include "paper.h"
+#include "config.h"
 
 
-#define TILE_SIZE 512
 typedef struct {
     float minX, minY, maxX, maxY;
 } StrokeAABB;
