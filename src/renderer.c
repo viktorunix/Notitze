@@ -8,7 +8,7 @@
 #include "include/brush_engine.h"
 #include "include/brush_system.h"
 
-
+#define TILE_TEX_SIZE (TILE_SIZE * TILE_SUPERSAMPLE)
 
 void ManageTileMemory(Document *doc, Camera2D camera){
     //calculating the visibility
@@ -163,9 +163,11 @@ static void DrawTile(Tile *tile, int col, int row, float logicalTileSize, float 
         destination = (Rectangle){ (float)snapX, (float)snapY, (float)snapW, (float)snapH};
 
     }
-    float srcW = exactW * renderScale * 2.0f;
-    float srcH = exactH * renderScale * 2.0f;
-    float srcY = (float)tile->texture.texture.height - srcH;
+    float texW = (float)tile->texture.texture.width;
+    float texH = (float)tile->texture.texture.height;
+    float srcW = fminf(exactW * renderScale * (float)TILE_SUPERSAMPLE, texW);
+    float srcH = fminf(exactH * renderScale * (float)TILE_SUPERSAMPLE, texH);
+    float srcY = texH - srcH;
     Rectangle source = {0, srcY, srcW, -srcH};
 
     DrawTexturePro(tile->texture.texture, source, destination, (Vector2){0,0}, 0.0f, WHITE);
@@ -472,7 +474,7 @@ void ExportPageToPNG(Document *doc, int pageIndex, const char *filepath){
 
 static void EnsureTileAllocated(Tile *tile){
     if(!tile->isAllocated){
-        tile->texture = LoadRenderTexture2DOnly(TILE_SIZE * 2, TILE_SIZE * 2);
+        tile->texture = LoadRenderTexture2DOnly(TILE_TEX_SIZE, TILE_TEX_SIZE);
         SetTextureFilter(tile->texture.texture, TEXTURE_FILTER_BILINEAR);
         tile->isAllocated = true;
 
@@ -490,8 +492,8 @@ void BakeTile(Document *doc, Layer *layer, int col, int row){
     ClearBackground(BLANK);
 
     Camera2D tileCam = {0};
-    tileCam.offset = (Vector2){-(float)(col * TILE_SIZE * 2.0f), -(float)(row * TILE_SIZE * 2.0f)};
-    tileCam.zoom = doc->renderScale * 2.0f;
+    tileCam.offset = (Vector2){-(float)(col *TILE_TEX_SIZE), -(float)(row * TILE_TEX_SIZE)};
+    tileCam.zoom = doc->renderScale * (float)TILE_SUPERSAMPLE;
 
     BeginMode2D(tileCam);
     BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
@@ -507,8 +509,8 @@ void BakeStrokeToTile(Document *doc, Tile *tile, Stroke *stroke, int col, int ro
     EnsureTileAllocated(tile);
     BeginTextureMode(tile->texture);
     Camera2D tileCam = {0};
-    tileCam.offset = (Vector2){-(float)(col * TILE_SIZE * 2.0f), -(float)(row * TILE_SIZE * 2.0f )};
-    tileCam.zoom = doc->renderScale * 2.0f;
+    tileCam.offset = (Vector2){-(float)(col *TILE_TEX_SIZE), -(float)(row * TILE_TEX_SIZE )};
+    tileCam.zoom = doc->renderScale * (float)TILE_SUPERSAMPLE;
 
     BeginMode2D(tileCam);
     BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);

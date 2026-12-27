@@ -9,7 +9,7 @@
 
 #define PAGE_GAP 60
 #define PAGE_HEADER_H 40
-#define TILE_SIZE 512
+
 
 #define DOCK_WIDTH 1100
 #define DOCK_HEIGHT 140
@@ -27,4 +27,7 @@
 #define PAGE_ADD_BTN_H 50
 
 #define NOTEBOOK_FILE "Library.ntzbook"
+
+#define TILE_SIZE 512
+#define TILE_SUPERSAMPLE 1
 #endif
