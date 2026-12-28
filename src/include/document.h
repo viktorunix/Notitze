@@ -4,6 +4,7 @@
 #include "brush.h"
 #include "paper.h"
 #include "config.h"
+#include <stdint.h>
 
 
 typedef struct {
@@ -24,6 +25,7 @@ typedef struct Tile {
     RenderTexture2D texture;
     bool isAllocated;
     bool isDirty;
+    uint64_t lastUsedFrame;
     int *strokeIndices;
     int strokeCount;
     int capacity;

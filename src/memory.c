@@ -3,6 +3,7 @@
 #include "include/command_system.h"
 #include "include/rlgl.h"
 #include "include/raymath.h"
+#include "include/renderer.h"
 #include <math.h>
 #include <string.h>
 
@@ -159,9 +160,7 @@ void FreeLayer(Layer *layer) {
     if (layer->tiles) {
         int totalTiles = layer->gridCols * layer->gridRows;
         for (int i = 0; i < totalTiles; i++) {
-            if (layer->tiles[i].isAllocated) {
-                UnloadRenderTexture(layer->tiles[i].texture);
-            }
+            ReleaseTileTexture(&layer->tiles[i]);
             if(layer->tiles[i].strokeIndices)
                 free(layer->tiles[i].strokeIndices);
         }

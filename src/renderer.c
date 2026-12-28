@@ -7,10 +7,15 @@
 #include "include/raymath.h"
 #include "include/brush_engine.h"
 #include "include/brush_system.h"
-
+#include <stdint.h>
 #define TILE_TEX_SIZE (TILE_SIZE * TILE_SUPERSAMPLE)
 
+static RenderTexture2D g_freeTilePool[TILE_POOL_MAX_FREE];
+static int g_freeTileCount = 0;
+static int g_activeTileCount = 0;
+static uint64_t g_renderFrame = 0;
 void ManageTileMemory(Document *doc, Camera2D camera){
+    g_renderFrame++;
     //calculating the visibility
     Vector2 topLeft = GetScreenToWorld2D((Vector2){0, 0}, camera);
     Vector2 bottomRight = GetScreenToWorld2D((Vector2){(float)GetScreenWidth(), (float)GetScreenHeight()}, camera);
@@ -35,6 +40,9 @@ void ManageTileMemory(Document *doc, Camera2D camera){
                 Tile *tile = &layer->tiles[t];
 
                 if (isPageVisible) {
+                    if(tile->isAllocated){
+                        tile->lastUsedFrame = g_renderFrame;
+                    }
                     if (!tile->isAllocated && tile->strokeCount > 0 && bakedThisFrame < MAX_BAKES_PER_FRAME) {
                         BakeTile(doc, layer, t % layer->gridCols, t / layer->gridCols);
                         tile->isDirty = false;
@@ -44,23 +52,74 @@ void ManageTileMemory(Document *doc, Camera2D camera){
                         if (tile->strokeCount > 0) {
                             BakeTile(doc, layer, t % layer->gridCols, t / layer->gridCols);
                         } else if (tile->isAllocated) {
-                            UnloadRenderTexture(tile->texture);
-                            tile->isAllocated = false;
+                            ReleaseTileTexture(tile);
                         }
                         tile->isDirty = false;
                         bakedThisFrame++;
                     }
                 } else {
                     if (tile->isAllocated) {
-                        UnloadRenderTexture(tile->texture);
-                        tile->isAllocated = false;
-                        tile->isDirty = false;
+                        ReleaseTileTexture(tile);
                     }
                 }
             }
         }
     }
 }
+void ReleaseTileTexture(Tile *tile){
+    if(!tile || !tile->isAllocated) return;
+
+    if(tile->texture.id != 0){
+        if(g_freeTileCount < TILE_POOL_MAX_FREE){
+            g_freeTilePool[g_freeTileCount++] =  tile->texture;
+        } else {
+            UnloadRenderTexture(tile->texture);
+        }
+    }
+    tile->texture = (RenderTexture2D){0};
+    tile->isAllocated = false;
+    tile->isDirty = false;
+    tile->lastUsedFrame = 0;
+
+    if(g_activeTileCount >0){
+        g_activeTileCount --;
+    }
+}
+static bool EvictOldestOffscreenTile(Document *doc, uint64_t currentFrame){
+    if(!doc) return false;
+
+    Tile *victim = NULL;
+    uint64_t oldestFrame = currentFrame;
+
+    for(int p = 0; p < doc->pageCount; p++){
+        Page *page = &doc->pages[p];
+        for(int l = 0; l < page->layerCount; l++){
+            Layer *layer = &page->layers[l];
+            if(!layer->tiles) continue;
+            int totalTiles = layer->gridCols * layer->gridRows;
+            for(int t = 0; t < totalTiles; t++){
+                Tile* tile = &layer->tiles[t];
+                if(tile->isAllocated && tile->lastUsedFrame < oldestFrame){
+                    oldestFrame = tile->lastUsedFrame;
+                    victim = tile;
+                }
+            }
+        }
+    }
+    if(!victim) return false;
+    ReleaseTileTexture(victim);
+    return true;
+}
+void ShutdownTilePool(){
+    for(int i = 0; i < g_freeTileCount; i++){
+        if(g_freeTilePool[i].id != 0){
+            UnloadRenderTexture(g_freeTilePool[i]);
+        }
+        g_freeTilePool[i] = (RenderTexture){0};
+    }
+    g_freeTileCount = 0;
+}
+
 Texture2D GenerateSmoothBrush(void){
     int size = 128;
     Image img = GenImageColor(size, size, BLANK);
@@ -228,7 +287,7 @@ void RebakeAllLayers(Document *doc) {
             if(layer->tiles){
                 int oldTotal = layer->gridCols * layer->gridRows;
                 for(int i = 0; i < oldTotal; i++){
-                    if(layer->tiles[i].isAllocated) UnloadRenderTexture(layer->tiles[i].texture);
+                    ReleaseTileTexture(&layer->tiles[i]);
                     if(layer->tiles[i].strokeIndices) free(layer->tiles[i].strokeIndices);
                 }
                 free(layer->tiles);
@@ -472,21 +531,43 @@ void ExportPageToPNG(Document *doc, int pageIndex, const char *filepath){
     UnloadRenderTexture(exportTex);
 }
 
-static void EnsureTileAllocated(Tile *tile){
-    if(!tile->isAllocated){
-        tile->texture = LoadRenderTexture2DOnly(TILE_TEX_SIZE, TILE_TEX_SIZE);
-        SetTextureFilter(tile->texture.texture, TEXTURE_FILTER_BILINEAR);
-        tile->isAllocated = true;
-
-        BeginTextureMode(tile->texture);
-        ClearBackground(BLANK);
-        EndTextureMode();
+static bool EnsureTileAllocated(Document *doc,Tile *tile){
+    if(!tile) return false;
+    if(tile->isAllocated && tile->texture.id != 0){
+        tile->lastUsedFrame = g_renderFrame;
+        return true;
     }
+    RenderTexture2D tex = {0};
+    if(g_freeTileCount > 0){
+        tex = g_freeTilePool[--g_freeTileCount];
+    } else{
+        if(g_activeTileCount >= TILE_MAX_ALLOCATED){
+            if(EvictOldestOffscreenTile(doc, g_renderFrame) && g_freeTileCount > 0){
+                tex = g_freeTilePool[--g_freeTileCount];
+            }
+        }
+        if(tex.id == 0){
+            tex = LoadRenderTexture2DOnly(TILE_TEX_SIZE, TILE_TEX_SIZE);
+            if(tex.id == 0) return false;
+            SetTextureFilter(tex.texture, TEXTURE_FILTER_BILINEAR);
+        }
+    }
+    if(!tile->isAllocated){
+        g_activeTileCount++;
+    }
+    tile->texture = tex;
+    tile->isAllocated = true;
+    tile->lastUsedFrame = g_renderFrame;
+
+    BeginTextureMode(tile->texture);
+    ClearBackground(BLANK);
+    EndTextureMode();
+    return true;
 }
 
 void BakeTile(Document *doc, Layer *layer, int col, int row){
     Tile *tile = &layer->tiles[(row * layer->gridCols) + col];
-    EnsureTileAllocated(tile);
+    if(!EnsureTileAllocated(doc, tile)) return;
 
     BeginTextureMode(tile->texture);
     ClearBackground(BLANK);
@@ -506,7 +587,7 @@ void BakeTile(Document *doc, Layer *layer, int col, int row){
 }
 
 void BakeStrokeToTile(Document *doc, Tile *tile, Stroke *stroke, int col, int row){
-    EnsureTileAllocated(tile);
+    if(!EnsureTileAllocated(doc, tile)) return;
     BeginTextureMode(tile->texture);
     Camera2D tileCam = {0};
     tileCam.offset = (Vector2){-(float)(col *TILE_TEX_SIZE), -(float)(row * TILE_TEX_SIZE )};

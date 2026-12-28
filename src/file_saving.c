@@ -1048,7 +1048,7 @@ void RenameInNotebook(const char *notebookPath, int targetIndex, const char *new
 
         if (currentIndex == targetIndex && strcmp(tag, "TITL") == 0) {
             size_t titleLen = BoundedStrLen(newTitle, 63u);
-            if (!WriteChunk(newNb, "TITL", newTitle, (uint32_t)titleLen)) {
+            if (!WriteChunk(newNb, "TITL", (void*)newTitle, (uint32_t)titleLen)) {
                 ok = false;
                 break;
             }

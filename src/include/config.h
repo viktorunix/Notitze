@@ -30,4 +30,6 @@
 
 #define TILE_SIZE 512
 #define TILE_SUPERSAMPLE 1
+#define TILE_POOL_MAX_FREE 48
+#define TILE_MAX_ALLOCATED 192
 #endif
