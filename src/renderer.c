@@ -14,58 +14,6 @@ static RenderTexture2D g_freeTilePool[TILE_POOL_MAX_FREE];
 static int g_freeTileCount = 0;
 static int g_activeTileCount = 0;
 static uint64_t g_renderFrame = 0;
-void ManageTileMemory(Document *doc, Camera2D camera){
-    g_renderFrame++;
-    //calculating the visibility
-    Vector2 topLeft = GetScreenToWorld2D((Vector2){0, 0}, camera);
-    Vector2 bottomRight = GetScreenToWorld2D((Vector2){(float)GetScreenWidth(), (float)GetScreenHeight()}, camera);
-
-    float viewTop = topLeft.y - doc->pageHeight;
-    float viewBottom = bottomRight.y + doc->pageHeight;
-
-    int bakedThisFrame = 0;
-    const int MAX_BAKES_PER_FRAME = 2; //2 tiles per frame
-    for (int p = 0; p < doc->pageCount; p++){
-        float pageTop = p * (doc->pageHeight + PAGE_GAP);
-                float pageBottom = pageTop + doc->pageHeight;
-                bool isPageVisible = (pageBottom >= viewTop && pageTop <= viewBottom);
-        Page *page = &doc->pages[p];
-
-        for (int l = 0; l < page->layerCount; l++){
-            Layer *layer = &page->layers[l];
-            if (!layer->tiles) continue;
-
-            int totalTiles = layer->gridCols * layer->gridRows;
-            for(int t = 0; t < totalTiles; t++){
-                Tile *tile = &layer->tiles[t];
-
-                if (isPageVisible) {
-                    if(tile->isAllocated){
-                        tile->lastUsedFrame = g_renderFrame;
-                    }
-                    if (!tile->isAllocated && tile->strokeCount > 0 && bakedThisFrame < MAX_BAKES_PER_FRAME) {
-                        BakeTile(doc, layer, t % layer->gridCols, t / layer->gridCols);
-                        tile->isDirty = false;
-                        bakedThisFrame++;
-                    }
-                    else if (tile->isDirty && bakedThisFrame < MAX_BAKES_PER_FRAME) {
-                        if (tile->strokeCount > 0) {
-                            BakeTile(doc, layer, t % layer->gridCols, t / layer->gridCols);
-                        } else if (tile->isAllocated) {
-                            ReleaseTileTexture(tile);
-                        }
-                        tile->isDirty = false;
-                        bakedThisFrame++;
-                    }
-                } else {
-                    if (tile->isAllocated) {
-                        ReleaseTileTexture(tile);
-                    }
-                }
-            }
-        }
-    }
-}
 void ReleaseTileTexture(Tile *tile){
     if(!tile || !tile->isAllocated) return;
 
@@ -110,6 +58,86 @@ static bool EvictOldestOffscreenTile(Document *doc, uint64_t currentFrame){
     ReleaseTileTexture(victim);
     return true;
 }
+static bool CanBakeMoreThisFrame(int bakedCount, double startTime){
+    if(bakedCount == 0) return true;
+    if(bakedCount >= TILE_MAX_BAKES_FRAME) return false;
+    return (GetTime() - startTime) < TILE_BAKE_BUDGET_SEC;
+}
+static void BakePass(Document *doc, Vector2 topLeft, Vector2 bottomRight, bool strictOnly, int *bakedThisFrame, double startTime){
+    float pageStride = doc->pageHeight + (float)PAGE_GAP;
+    if(pageStride <= 0.0f) return;
+
+    float logicalTileSize = (float)TILE_SIZE / doc->renderScale;
+    float margin = strictOnly ? 0.0f :  logicalTileSize;
+
+    float minX = topLeft.x - margin;
+    float maxX = bottomRight.x + margin;
+    float minY = topLeft.y - margin;
+    float maxY = bottomRight.y + margin;
+
+    int startPage = (int)floorf(minY / pageStride);
+    int endPage = (int)floorf(maxY / pageStride);
+    if(startPage < 0) startPage = 0;
+    if(endPage >= doc->pageCount) endPage = doc->pageCount - 1;
+
+    for(int p = startPage; p <= endPage; p++){
+        float pageTop = p * pageStride;
+        Page *page = &doc->pages[p];
+
+        for(int l = 0; l < page->layerCount; l++){
+            Layer *layer = &page->layers[l];
+            if(!layer->tiles || !layer->isVisible) continue;
+
+            for(int row = 0; row < layer->gridRows; row++){
+                float tileY = pageTop + row * logicalTileSize;
+                if(tileY + logicalTileSize < minY || tileY > maxY) continue;
+
+                for(int col = 0; col < layer->gridCols; col++){
+                    float tileX = col * logicalTileSize;
+                    if(tileX + logicalTileSize < minX || tileX > maxX) continue;
+
+                    Tile *tile = &layer->tiles[(row * layer->gridCols) + col];
+                    tile->lastUsedFrame = g_renderFrame;
+
+                    if(tile->isDirty && tile->strokeCount == 0){
+                        ReleaseTileTexture(tile);
+                        continue;
+                    }
+                    bool needsBake = (!tile->isAllocated && tile->strokeCount > 0 || (tile->isDirty && tile->strokeCount > 0));
+                    if(!needsBake) continue;
+                    if(!CanBakeMoreThisFrame(*bakedThisFrame, startTime)) return;
+                    if(!strictOnly && !tile->isAllocated && g_freeTileCount == 0 && g_activeTileCount >= TILE_MAX_ALLOCATED){
+                        if(EvictOldestOffscreenTile(doc, g_renderFrame)) continue;
+                    }
+
+                    BakeTile(doc, layer, col, row);
+                    tile->isDirty = false;
+                    (*bakedThisFrame)++;
+                }
+            }
+        }
+    }
+}
+void ManageTileMemory(Document *doc, Camera2D camera){
+    if(!doc || doc->pageCount <= 0 || doc->renderScale <= 0.0f) return;
+
+    g_renderFrame++;
+    //calculating the visibility
+    Vector2 topLeft = GetScreenToWorld2D((Vector2){0, 0}, camera);
+    Vector2 bottomRight = GetScreenToWorld2D((Vector2){(float)GetScreenWidth(), (float)GetScreenHeight()}, camera);
+
+    int bakedThisFrame = 0;
+    double startTime = GetTime();
+    //priority for tiles visible
+    BakePass(doc,topLeft, bottomRight, true, &bakedThisFrame, startTime );
+
+    //prefetch 1 tile around the screen if there is computational budget
+    if(CanBakeMoreThisFrame(bakedThisFrame, startTime)){
+        BakePass(doc, topLeft, bottomRight, true, &bakedThisFrame, startTime);
+    }
+}
+
+
 void ShutdownTilePool(){
     for(int i = 0; i < g_freeTileCount; i++){
         if(g_freeTilePool[i].id != 0){
@@ -494,36 +522,30 @@ void RenderWorkspace(Document *doc, Settings* settings, Camera2D camera,
 }
 
 void ExportPageToPNG(Document *doc, int pageIndex, const char *filepath){
-    if(pageIndex < 0 || pageIndex >= doc->pageCount) return;
+    if (!doc || !filepath || pageIndex < 0 || pageIndex >= doc->pageCount) return;
 
-    RenderTexture2D exportTex = LoadRenderTexture2DOnly(doc->pageWidth, doc->pageHeight);
+    int exportW = (int)doc->pageWidth;
+    int exportH = (int)doc->pageHeight;
+    if (exportW <= 0 || exportH <= 0) return;
+
+    RenderTexture2D exportTex = LoadRenderTexture2DOnly(exportW, exportH);
+    if (exportTex.id == 0) return;
+
     BeginTextureMode(exportTex);
     ClearBackground(RAYWHITE);
-
-    DrawPageBackground(doc, doc->pattern, 0);
+    DrawPageBackground(doc, doc->pattern, 0.0f);
 
     Page *page = &doc->pages[pageIndex];
-    for(int l = 0; l < page->layerCount; l++){
+    BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
+    for (int l = 0; l < page->layerCount; l++) {
         Layer *layer = &page->layers[l];
-        if(!layer->isVisible) continue;
+        if (!layer->isVisible) continue;
 
-        if(layer->tiles != NULL){
-            BeginBlendMode(BLEND_ALPHA_PREMULTIPLY);
-            float logicalTileSize = TILE_SIZE / doc->renderScale;
-
-            for (int row = 0; row < layer->gridRows; row++) {
-                for (int col = 0; col < layer->gridCols; col++) {
-                    int tileIdx = (row * layer->gridCols) + col;
-                    Tile *tile = &layer->tiles[tileIdx];
-
-                   if (tile->isAllocated && tile->texture.id != 0) {
-                        DrawTile(tile, col, row, logicalTileSize, 0.0f, doc->pageWidth, doc->pageHeight, doc->renderScale, NULL);
-                    }
-                }
-            }
-            EndBlendMode();
+        for (int s = 0; s < layer->strokeCount; s++) {
+            RenderStroke(doc, &layer->strokes[s], 0.0f);
         }
     }
+    EndBlendMode();
     EndTextureMode();
 
     Image img = LoadImageFromTexture(exportTex.texture);

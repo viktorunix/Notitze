@@ -32,4 +32,6 @@
 #define TILE_SUPERSAMPLE 1
 #define TILE_POOL_MAX_FREE 48
 #define TILE_MAX_ALLOCATED 192
+#define TILE_BAKE_BUDGET_SEC 0.003 // 3ms on CPI for baking per frame
+#define TILE_MAX_BAKES_FRAME 16 // upper limit even if tiles are empty
 #endif
