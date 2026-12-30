@@ -1,6 +1,6 @@
 #include "include/brush_engine.h"
 #include "include/raylib.h"
-
+#include "include/render_stats.h"
 StrokeAABB CalculateStrokeAABB(Stroke *stroke) {
     if(stroke->hasBounds)
         return stroke->bounds;
@@ -306,4 +306,7 @@ void RenderStroke(const Document *doc, const Stroke *stroke, float pageYOffset) 
     } else if (stroke->pointCount >= 2) {
         RenderShape(stroke, pageYOffset, pColor);
     }
+    StatsRecordStroke("SHAPE", stroke->pointCount,
+                         StatsGetTexCount() - StatsGetTexCount(),
+                         StatsGetTriCount() - StatsGetTriCount());
 }

@@ -8,12 +8,26 @@
 #include "include/brush_engine.h"
 #include "include/brush_system.h"
 #include <stdint.h>
+#include "include/render_stats.h"
+
 #define TILE_TEX_SIZE (TILE_SIZE * TILE_SUPERSAMPLE)
+
+#define BG_TEX_SCALE 4.0f
+#define BG_TEX_MIN 16
+#define BG_TEX_MAX 512
+
+typedef struct {
+    Texture2D tex;
+    BgPattern pattern;
+    float spacing;
+} BackgroundCache;
 
 static RenderTexture2D g_freeTilePool[TILE_POOL_MAX_FREE];
 static int g_freeTileCount = 0;
 static int g_activeTileCount = 0;
 static uint64_t g_renderFrame = 0;
+
+static BackgroundCache g_bgCache = {0};
 void ReleaseTileTexture(Tile *tile){
     if(!tile || !tile->isAllocated) return;
 
@@ -103,11 +117,11 @@ static void BakePass(Document *doc, Vector2 topLeft, Vector2 bottomRight, bool s
                         ReleaseTileTexture(tile);
                         continue;
                     }
-                    bool needsBake = (!tile->isAllocated && tile->strokeCount > 0 || (tile->isDirty && tile->strokeCount > 0));
+                    bool needsBake = (!tile->isAllocated && tile->strokeCount) > 0 || (tile->isDirty && tile->strokeCount > 0);
                     if(!needsBake) continue;
                     if(!CanBakeMoreThisFrame(*bakedThisFrame, startTime)) return;
                     if(!strictOnly && !tile->isAllocated && g_freeTileCount == 0 && g_activeTileCount >= TILE_MAX_ALLOCATED){
-                        if(EvictOldestOffscreenTile(doc, g_renderFrame)) continue;
+                        if(!EvictOldestOffscreenTile(doc, g_renderFrame)) continue;
                     }
 
                     BakeTile(doc, layer, col, row);
@@ -133,10 +147,88 @@ void ManageTileMemory(Document *doc, Camera2D camera){
 
     //prefetch 1 tile around the screen if there is computational budget
     if(CanBakeMoreThisFrame(bakedThisFrame, startTime)){
-        BakePass(doc, topLeft, bottomRight, true, &bakedThisFrame, startTime);
+        BakePass(doc, topLeft, bottomRight, false, &bakedThisFrame, startTime);
     }
 }
 
+void ShutdownBackgroundCache(){
+    if(g_bgCache.tex.id != 0){
+        UnloadTexture(g_bgCache.tex);
+        g_bgCache.tex = (Texture2D){0};
+    }
+    g_bgCache.pattern = BG_BLANK;
+    g_bgCache.spacing = 0.0f;
+}
+
+static float SmoothLineAlpha(float dist, float halfWidth, float feather){
+    float alpha = 1.0f - (dist -(halfWidth - feather * 0.5f)) / feather;
+    if(alpha < 0.0f) return 0.0f;
+    if(alpha > 1.0f) return 1.0f;
+    return alpha;
+}
+
+static void EnsureBackgroundTexture(BgPattern pattern, float spacing){
+    if(g_bgCache.tex.id != 0 && g_bgCache.pattern == pattern && fabsf(spacing - g_bgCache.spacing) < 0.5f){
+        return;
+    }
+    ShutdownBackgroundCache();
+
+    int cellPx = (int)roundf(spacing * BG_TEX_SCALE);
+    if(cellPx < BG_TEX_MIN) cellPx = BG_TEX_MIN;
+    if(cellPx > BG_TEX_MAX) cellPx = BG_TEX_MAX;
+
+    int texW = (pattern == BG_LINED) ? 4 : cellPx;
+    int texH = cellPx;
+
+    float pxPerUnit = (float)texH / spacing;
+    float cx = (float)texW * 0.5f - 0.5f;
+    float cy = (float)texH * 0.5f - 0.5f;
+
+    float lineHalfPx = 0.5f * pxPerUnit;
+    float dotRadiusPx = 2.0f * pxPerUnit;
+    float feather = 1.2f;
+
+    Image img = GenImageColor(texW, texH, (Color){255,255,255,0});
+    if(!img.data) return;
+    if(img.format != PIXELFORMAT_UNCOMPRESSED_R8G8B8A8){
+        UnloadImage(img);
+        return;
+    }
+    Color *pixels = (Color*)img.data;
+    for(int y = 0; y < texH; y++){
+        float dy = fabs((float)y - cy);
+        for(int x = 0; x < texW; x++){
+            float alpha = 0.0f;
+            if(pattern == BG_LINED){
+                alpha = SmoothLineAlpha(dy, lineHalfPx, feather);
+            } else if(pattern == BG_GRID){
+                float dx = fabsf((float)x - cx);
+                float distance = (dx < dy) ? dx : dy;
+                alpha = SmoothLineAlpha(distance, lineHalfPx, feather);
+            } else if(pattern == BG_DOTS){
+                float dx = fabs((float)x - cx);
+                float distance = sqrtf(dx * dx + dy * dy);
+                alpha = SmoothLineAlpha(distance, dotRadiusPx, feather);
+
+            }
+            if(alpha > 0.0f){
+                pixels[y * texW + x].a = (unsigned char)roundf(alpha * 255.0f);
+            }
+        }
+    }
+
+    Texture2D tex = LoadTextureFromImage(img);
+    UnloadImage(img);
+    if(tex.id == 0) return;
+
+    GenTextureMipmaps(&tex);
+    SetTextureFilter(tex, TEXTURE_FILTER_TRILINEAR);
+    SetTextureWrap(tex, TEXTURE_WRAP_REPEAT);
+
+    g_bgCache.tex = tex;
+    g_bgCache.pattern = pattern;
+    g_bgCache.spacing = spacing;
+}
 
 void ShutdownTilePool(){
     for(int i = 0; i < g_freeTileCount; i++){
@@ -281,29 +373,67 @@ void BeginPageClipping(float pageWidth, float pageHeight, float pageYOffset, Cam
         BeginScissorMode(0,0,0,0);
     }
 }
+static float WrapUnit(float v){
+    v = fmodf(v, 1.0f);
+    if(v < 0.0f) v += 1.0f;
+    return v;
+}
 void DrawPageBackground(Document *doc, BgPattern pattern, float pageYOffset){
+    if(!doc || pattern == BG_BLANK || doc->pageWidth <= 0.0f || doc->pageHeight <= 0.0f)
+        return;
+
+
     Color lineColor = doc->patternColor.a == 0 ? (Color){200,215,230,255} : doc->patternColor;
     Color marginColor = (Color){255, 150, 150, 180};
     float spacing = doc->patternSpacing <= 5.0f ? 30.0f : doc->patternSpacing;
 
+    EnsureBackgroundTexture(pattern, spacing);
+    if(g_bgCache.tex.id == 0) return;
+
+    float texW = (float)g_bgCache.tex.width;
+    float texH = (float)g_bgCache.tex.height;
+    float pad = fminf(3.0f, spacing * 0.45f);
+
+
     if (pattern == BG_LINED){
-        DrawLine(80, pageYOffset, 80, pageYOffset + doc->pageHeight, marginColor);
-        for(int y = 80; y < doc->pageHeight; y+=spacing){
-            DrawLine(0, pageYOffset + y, doc->pageWidth, pageYOffset + y, lineColor);
+        DrawLine(80, (int)pageYOffset, 80, (int)(pageYOffset + doc->pageHeight), marginColor);
+        float startY = 80.0f - pad;
+        float destH = doc->pageHeight - startY;
+        if(destH > 0.0f){
+            Rectangle src = {0.0f, (0.5f - pad / spacing) * texH, texW, (destH / spacing) * texH};
+            Rectangle dst = {0.0f, pageYOffset + startY, doc->pageWidth, destH};
+            DrawTexturePro(g_bgCache.tex, src, dst, (Vector2){0.0f, 0.0f}, 0.0f, lineColor);
+        }
+
+    } else if (pattern == BG_GRID){
+        float u0 = WrapUnit(0.5f - 30.0f / spacing);
+        float v0 = WrapUnit(0.5f - 30.0f / spacing);
+        Rectangle src = {
+            u0 * texW,
+            v0 * texH,
+            (doc->pageWidth / spacing) * texW,
+            (doc->pageHeight / spacing) * texH
+        };
+        Rectangle dst = {0.0f, pageYOffset, doc->pageWidth, doc->pageHeight};
+        DrawTexturePro(g_bgCache.tex, src, dst, (Vector2){0.0f, 0.0f}, 0.0f, lineColor);
+    }
+    else{
+        float startX = 30.0f - pad;
+        float startY = 30.0f - pad;
+        float destW = doc->pageWidth - startX;
+        float destH = doc->pageHeight - startY;
+        if(destW > 0.0f && destH > 0.0f){
+            Rectangle src = {
+                (0.5f - pad / spacing) * texW,
+                (0.5 - pad / spacing) * texH,
+                (destW / spacing) * texW,
+                (destH / spacing) * texH
+            };
+            Rectangle dst = {startX, pageYOffset + startY ,destW, destH};
+            DrawTexturePro(g_bgCache.tex,src, dst, (Vector2){0.0f, 0.0f}, 0.0f, lineColor);
         }
     }
-    else if(pattern == BG_GRID){
-        for(int x = 30; x < doc->pageWidth; x+=spacing)
-            DrawLine(x, pageYOffset, x, pageYOffset + doc->pageHeight, lineColor);
-        for(int y = 30; y < doc->pageHeight; y+=spacing)
-            DrawLine(0, pageYOffset + y, doc->pageWidth, pageYOffset + y, lineColor);
-    }
-    else if (pattern == BG_DOTS){
-        for(int x = 30; x < doc->pageWidth; x+=spacing){
-            for(int y = 30; y < doc->pageHeight; y+=spacing)
-                DrawCircle(x, pageYOffset + y, 2.0f, lineColor);
-        }
-    }
+
 }
 
 void RebakeAllLayers(Document *doc) {

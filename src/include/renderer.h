@@ -35,6 +35,7 @@ void RenderWorkspace(Document* doc, Settings* settings, Camera2D camera,
 void ExportPageToPNG(Document *doc, int pageIndex, const char *filepath);
 void ManageTileMemory(Document *doc, Camera2D camera);
 
+void ShutdownBackgroundCache(void);
 void ReleaseTileTexture(Tile *tile);
 void ShutdownTilePool(void);
 

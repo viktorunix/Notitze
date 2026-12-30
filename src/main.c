@@ -20,6 +20,13 @@
 #include "include/config.h"
 #include "include/memory_arena.h"
 
+#include "include/render_stats.h"
+
+#ifdef DEBUG_RENDER_STATS
+FrameDrawCounts g_drawCounts = {0};
+bool g_traceDraws = false;
+#endif
+
 static void GetUITransform(float *outScale, float *outOffsetX, float *outOffsetY) {
     float scale = fminf((float)GetScreenWidth() / (float)VIRTUAL_WIDTH,
                         (float)GetScreenHeight() / (float)VIRTUAL_HEIGHT);
@@ -142,7 +149,11 @@ int main(void) {
         Camera2D uiCamera = {0};
         uiCamera.offset = (Vector2){uiOffsetX, uiOffsetY};
         uiCamera.zoom = uiScale;
-
+        #ifdef DEBUG_RENDER_STATS
+        g_traceDraws = IsKeyPressed(KEY_F10);
+        StatsReset();
+        if(g_traceDraws)printf("----DRAW TRACE FRAM----\n");
+        #endif
         bool guiClicked = false;
         if (appState == STATE_EDITOR) {
             guiClicked = UpdateEditorState(doc, &settings, &vp, &draggedPage, &dragOffsetY, &listeningForBind);
@@ -200,6 +211,29 @@ int main(void) {
                 }
             }
         }
+        #ifdef DEBUG_RENDER_STATS
+        FrameDrawCounts snap = g_drawCounts;
+                if (g_traceDraws) {
+                    printf("TOTAL: Tri=%d Rect=%d RRect=%d Line=%d Circ=%d Tex=%d Text=%d | Strokes=%d Pts=%d (max=%d)\n",
+                           snap.drawTriangle, snap.drawRectangle, snap.drawRectRounded,
+                           snap.drawLine, snap.drawCircle, snap.drawTexturePro, snap.drawText,
+                           snap.strokeCount, snap.strokePointsTotal, snap.strokePointsMax);
+                    g_traceDraws = false;
+                }
+                int oy = GetScreenHeight() - 76;
+                (DrawRectangle)(8, oy, 580, 68, (Color){0, 0, 0, 180});
+                (DrawText)(TextFormat("Tri:%d  Rect:%d  RRect:%d  Line:%d  Circ:%d",
+                                      snap.drawTriangle, snap.drawRectangle, snap.drawRectRounded,
+                                      snap.drawLine, snap.drawCircle),
+                           16, oy + 6, 16, LIME);
+                (DrawText)(TextFormat("Tex:%d  Text:%d  |  Strokes:%d  Pts:%d (max:%d)",
+                                      snap.drawTexturePro, snap.drawText,
+                                      snap.strokeCount, snap.strokePointsTotal, snap.strokePointsMax),
+                           16, oy + 26, 16, SKYBLUE);
+                (DrawText)(TextFormat("FPS:%d (%.2f ms)  [F10 trace]",
+                                      GetFPS(), GetFrameTime() * 1000.0f),
+                           16, oy + 46, 16, YELLOW);
+        #endif
         EndDrawing();
 
         if (doc->pendingAction.type != ACT_NONE) {
@@ -231,6 +265,8 @@ int main(void) {
     UnloadTexture(doc->pencilTex);
     FreeDocument(doc);
     free(doc);
+    ShutdownTilePool();
+    ShutdownBackgroundCache();
     free(settings.pallete);
     free(settings.currentBrushThicknesses);
     free(settings.currentBrushColors);
